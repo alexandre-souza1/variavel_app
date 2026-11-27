@@ -36,6 +36,7 @@ module Routines
           creator: actor,
           users: assignees,
           labels: indicator.labels.to_a,
+          due_at: default_due_at,
           title: "Investigar #{indicator.name} fora da meta — #{comment&.body.presence || routine_value.reference_date.strftime('%d/%m/%Y')}",
           description: [
             "Gerado pelo GEROT: #{routine.title}",
@@ -52,5 +53,18 @@ module Routines
         task
       end
     end
+
+    def self.default_due_at
+      date = Date.current
+      business_days = 0
+
+      while business_days < 3
+        date += 1.day
+        business_days += 1 unless date.saturday? || date.sunday?
+      end
+
+      date.end_of_day
+    end
+    private_class_method :default_due_at
   end
 end
