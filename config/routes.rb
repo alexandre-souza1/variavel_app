@@ -360,6 +360,7 @@ Rails.application.routes.draw do
     get :import_abastecimento_status, on: :collection
     collection do
       get :dashboard
+      post :dashboard_insights
     end
 
     member do

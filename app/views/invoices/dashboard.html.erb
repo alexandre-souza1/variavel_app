@@ -159,6 +159,29 @@
     </section>
   <% end %>
 
+  <% if @has_period_filter %>
+    <section class="app-panel invoice-insights-panel" aria-labelledby="invoice-insights-title"
+      data-controller="invoice-insights" data-invoice-insights-url-value="<%= dashboard_insights_invoices_path %>">
+      <div class="app-panel__header invoice-goals-header">
+        <div>
+          <span class="invoice-goals-kicker"><i class="bi bi-stars me-1"></i> Análise assistida</span>
+          <h2 id="invoice-insights-title">Insights do mês</h2>
+        </div>
+        <button type="button" class="az-report-btn az-report-btn--primary"
+          data-action="invoice-insights#generate" data-invoice-insights-target="button">
+          <i class="bi bi-stars" aria-hidden="true"></i> Gerar insights
+        </button>
+      </div>
+      <p class="invoice-insights-description">Destaques de gastos de manutenção por centro de custo/placa e rendimento de combustível, quando esses dados estão disponíveis para seu perfil.</p>
+      <input type="hidden" value="<%= @month %>" data-invoice-insights-target="month">
+      <input type="hidden" value="<%= @year %>" data-invoice-insights-target="year">
+      <input type="hidden" value="<%= @invoice_sector_filter %>" data-invoice-insights-target="sector">
+      <input type="hidden" value="<%= @cost_center_id %>" data-invoice-insights-target="costCenter">
+      <p class="invoice-insights-status" role="status" aria-live="polite" data-invoice-insights-target="status">A análise só é solicitada quando você clicar. O relatório gerencial em PDF também inclui estes insights.</p>
+      <div data-invoice-insights-target="results" hidden></div>
+    </section>
+  <% end %>
+
   <!-- ========== GRÁFICO DE EVOLUÇÃO ========== -->
   <div class="app-panel chart-card">
     <div class="app-panel__header chart-header">

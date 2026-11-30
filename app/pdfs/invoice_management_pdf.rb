@@ -10,14 +10,16 @@ class InvoiceManagementPdf < Prawn::Document
   ORANGE = 'EE7214'.freeze
   BORDER = 'DCE3EA'.freeze
 
-  def initialize(report)
+  def initialize(report, insights: nil)
     super(page_size: 'A4', page_layout: :landscape, margin: [68, 28, 36, 28])
     font_families.update('Report' => { normal: Rails.root.join('app/pdfs/fonts/DejaVuSans.ttf'), bold: Rails.root.join('app/pdfs/fonts/DejaVuSans-Bold.ttf') })
     font 'Report'
     font_size 9
     fill_color INK
     @report = report
+    @insights = insights
     overview
+    insight_page if @insights
     charts
     goal_pages
     category_pages
@@ -32,6 +34,29 @@ class InvoiceManagementPdf < Prawn::Document
   end
 
   private
+
+  def insight_page
+    start_new_page
+    title 'Insights do mês · Gemini'
+    text 'O Gemini ajuda a interpretar os indicadores calculados pelo app. Valores e comparações abaixo vêm dos registros autorizados do período; recomendações são pontos para conferência, não conclusões de causa.', size: 8, color: MUTED
+    move_down 12
+    insights = Array(@insights[:insights])
+    if insights.empty?
+      text @insights[:note].presence || 'Não há dados suficientes neste período para destacar tendências.', size: 10
+      return
+    end
+    insights.each do |row|
+      fact = row[:fact]
+      title fact[:subject]
+      label = fact[:kind] == 'maintenance_spend' ? 'Rateio de notas de manutenção' : 'Rendimento médio'
+      value = fact[:unit] == 'BRL' ? money(fact[:value]) : "#{number_with_precision(fact[:value], precision: 2, separator: ',')} km/L"
+      text "#{label}: #{value}.", size: 9, style: :bold
+      text row[:observation], size: 9
+      text "Próxima conferência: #{row[:next_step]}", size: 8, color: MUTED if row[:next_step].present?
+      move_down 10
+    end
+    text @insights[:note], size: 8, color: MUTED if @insights[:note].present?
+  end
 
   def overview
     title 'Visão gerencial do período'

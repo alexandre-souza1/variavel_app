@@ -577,6 +577,37 @@
   padding: 1rem 1.25rem;
 }
 
+.invoice-dashboard-page .invoice-insights-panel {
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, .045);
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.invoice-dashboard-page .invoice-insights-description,
+.invoice-dashboard-page .invoice-insights-status {
+  color: var(--bs-secondary-color);
+  font-size: .85rem;
+}
+
+.invoice-dashboard-page .invoice-insights-list {
+  display: grid;
+  gap: .75rem;
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.invoice-dashboard-page .invoice-insights-list li {
+  border-left: 3px solid var(--bs-primary);
+  padding: .2rem 0 .2rem .85rem;
+}
+
+.invoice-dashboard-page .invoice-insights-list p { margin: .3rem 0; }
+.invoice-dashboard-page .invoice-insights-list small { color: var(--bs-secondary-color); }
+
 // Indicadores com a mesma linguagem visual do painel de metas
 .invoice-dashboard-page .kpi-grid {
   gap: .75rem;

@@ -156,7 +156,13 @@ class InvoicesController < ApplicationController
     if request.format.pdf?
       report = InvoiceManagementReport.new(user: current_user, month: params[:month], year: params[:year],
         sector: params[:sector], cost_center_id: params[:cost_center_id])
-      send_data InvoiceManagementPdf.new(report).render, type: 'application/pdf', disposition: 'attachment',
+      insights = begin
+        InvoiceDashboardInsights.new(user: current_user, month: params[:month], year: params[:year],
+          sector: params[:sector], cost_center_id: params[:cost_center_id]).call
+      rescue InvoiceDashboardInsights::Unavailable => error
+        { insights: [], note: error.message }
+      end
+      send_data InvoiceManagementPdf.new(report, insights: insights).render, type: 'application/pdf', disposition: 'attachment',
         filename: "relatorio-gerencial-financeiro-#{report.from.iso8601}-#{report.to.iso8601}.pdf"
       return
     end
@@ -398,6 +404,17 @@ class InvoicesController < ApplicationController
     head :forbidden
   end
 
+  def dashboard_insights
+    result = InvoiceDashboardInsights.new(user: current_user, month: params[:month], year: params[:year],
+      sector: params[:sector], cost_center_id: params[:cost_center_id]).call
+    render json: result
+  rescue InvoiceManagementReport::InvalidPeriod, InvoiceManagementReport::InvalidFilter => error
+    render json: { error: error.message }, status: :unprocessable_entity
+  rescue InvoiceManagementReport::Forbidden
+    render json: { error: "Você não tem acesso aos dados deste relatório." }, status: :forbidden
+  rescue InvoiceDashboardInsights::Unavailable => error
+    render json: { error: error.message }, status: :service_unavailable
+  end
 
   # POST /invoices or /invoices.json
   def create

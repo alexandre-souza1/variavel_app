@@ -21,6 +21,27 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='invoice[budget_category_id]'] option[data-sector='fleet']"
   end
 
+  test "invoice insights endpoint returns an empty result without calling Gemini when there are no facts" do
+    users(:two).update!(role: :admin)
+    sign_in users(:two)
+
+    post dashboard_insights_invoices_path, params: { month: 11, year: 2026 }, as: :json
+
+    assert_response :success
+    assert_equal [], response.parsed_body.fetch("insights")
+    assert_match "Não há dados suficientes", response.parsed_body.fetch("note")
+  end
+
+  test "invoice insights endpoint rejects an invalid period" do
+    users(:two).update!(role: :admin)
+    sign_in users(:two)
+
+    post dashboard_insights_invoices_path, params: { month: 13, year: 2026 }, as: :json
+
+    assert_response :unprocessable_entity
+    assert response.parsed_body.fetch("error").present?
+  end
+
   test "returns field errors without creating an invoice or uploading attachments" do
     attributes = valid_attributes.merge(code: "", supplier_id: "", documents: [upload])
 
