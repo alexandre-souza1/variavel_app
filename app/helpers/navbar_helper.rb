@@ -1,5 +1,17 @@
 # app/helpers/navbar_helper.rb
 module NavbarHelper
+  def navbar_home_path
+    return root_path unless user_signed_in?
+
+    case current_user.sector
+    when "fleet" then dashboard_path
+    when "du" then dashboard_mapas_path
+    when "warehouse" then dashboard_az_path
+    when "finance" then dashboard_invoices_path
+    else root_path
+    end
+  end
+
   FLEET_LINK_KEYS = %i[fleet_dashboard availability stress_test patio].freeze
   TIRE_ICON = "mdi mdi-tire".freeze
   TIRE_LINKS = [
