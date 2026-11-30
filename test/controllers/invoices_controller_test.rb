@@ -29,7 +29,8 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal [], response.parsed_body.fetch("insights")
-    assert_match "Não há dados suficientes", response.parsed_body.fetch("note")
+    assert_match "histórico suficiente", response.parsed_body.fetch("note")
+    assert_no_match "parciais", response.parsed_body.fetch("note")
   end
 
   test "invoice insights endpoint rejects an invalid period" do
@@ -40,6 +41,18 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert response.parsed_body.fetch("error").present?
+  end
+
+  test "invoice insights panel starts collapsed on a selected month dashboard" do
+    users(:two).update!(role: :admin)
+    sign_in users(:two)
+
+    get dashboard_invoices_path(month: 11, year: 2026)
+
+    assert_response :success
+    assert_select ".invoice-insights-panel"
+    assert_select "#invoice-insights-content[hidden]"
+    assert_select "button[aria-controls='invoice-insights-content'][aria-expanded='false']"
   end
 
   test "returns field errors without creating an invoice or uploading attachments" do

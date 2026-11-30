@@ -19,7 +19,6 @@ class InvoiceManagementPdf < Prawn::Document
     @report = report
     @insights = insights
     overview
-    insight_page if @insights
     charts
     goal_pages
     category_pages
@@ -35,29 +34,6 @@ class InvoiceManagementPdf < Prawn::Document
 
   private
 
-  def insight_page
-    start_new_page
-    title 'Insights do mês · Gemini'
-    text 'O Gemini ajuda a interpretar os indicadores calculados pelo app. Valores e comparações abaixo vêm dos registros autorizados do período; recomendações são pontos para conferência, não conclusões de causa.', size: 8, color: MUTED
-    move_down 12
-    insights = Array(@insights[:insights])
-    if insights.empty?
-      text @insights[:note].presence || 'Não há dados suficientes neste período para destacar tendências.', size: 10
-      return
-    end
-    insights.each do |row|
-      fact = row[:fact]
-      title fact[:subject]
-      label = fact[:kind] == 'maintenance_spend' ? 'Rateio de notas de manutenção' : 'Rendimento médio'
-      value = fact[:unit] == 'BRL' ? money(fact[:value]) : "#{number_with_precision(fact[:value], precision: 2, separator: ',')} km/L"
-      text "#{label}: #{value}.", size: 9, style: :bold
-      text row[:observation], size: 9
-      text "Próxima conferência: #{row[:next_step]}", size: 8, color: MUTED if row[:next_step].present?
-      move_down 10
-    end
-    text @insights[:note], size: 8, color: MUTED if @insights[:note].present?
-  end
-
   def overview
     title 'Visão gerencial do período'
     summary = @report.summary
@@ -72,10 +48,61 @@ class InvoiceManagementPdf < Prawn::Document
     move_down 8
     text 'Metas: vigentes no mês, ano e setor selecionados, inclusive quando iniciadas em meses anteriores. Uma meta pode agrupar várias categorias; categorias podem participar de mais de uma meta. Os valores das metas e seus excessos não são somados como um único orçamento.', size: 8, color: MUTED
     move_down 14
+    insight_bubble if @insights
     title 'Alertas e avaliação técnica'
     report_table([['Ocorrência', 'Evidência e interpretação'], *@report.alerts], [0.25, 0.75])
     move_down 10
     text 'Avaliação calculada pelo app, sem uso de IA. Os pontos de investigação são hipóteses a validar nos documentos; os dados não comprovam a causa de um estouro.', size: 8, color: MUTED
+  end
+
+  def insight_bubble
+    insights = Array(@insights[:insights])
+    entries = insights.map do |row|
+      fact = row[:fact]
+      current = fact[:unit] == 'BRL' ? money(fact[:value]) : "#{number_with_precision(fact[:value], precision: 2, separator: ',')} km/L"
+      average = fact[:unit] == 'BRL' ? money(fact[:baseline_average]) : "#{number_with_precision(fact[:baseline_average], precision: 2, separator: ',')} km/L"
+      variation_value = number_with_precision(fact[:change_percentage].abs, precision: 1, separator: ',')
+      variation = "#{fact[:change_percentage].positive? ? '+' : '-'}#{variation_value}"
+      months = fact[:baseline_months] < 3 ? ", #{fact[:baseline_months]} meses com dados" : ''
+      baseline = "média dos 3 meses anteriores#{months}: #{average}"
+      comparison = if fact[:kind] == 'fuel_efficiency'
+        consumption_value = number_with_precision(fact[:consumption_change_percentage].abs, precision: 1, separator: ',')
+        consumption = "#{fact[:consumption_change_percentage].positive? ? '+' : '-'}#{consumption_value}"
+        "#{fact[:subject]} · #{current} vs #{baseline} · consumo estimado #{consumption}%"
+      else
+        "#{fact[:subject]} · #{current} vs #{baseline} (#{variation}%)"
+      end
+      [comparison,
+       row[:observation], row[:next_step].presence && "Próxima conferência: #{row[:next_step]}"].compact
+    end
+    entries = [[@insights[:note].presence || 'Não há histórico suficiente para uma comparação neste período.']] if entries.empty?
+    content_width = bounds.width - 30
+    text_heights = entries.flatten.map { |line| height_of(line, size: 8, width: content_width, leading: 2) }
+    box_height = 42 + text_heights.sum + (entries.sum(&:size) * 5) + 12
+    start_new_page if cursor < box_height + 16
+
+    bounding_box([0, cursor], width: bounds.width, height: box_height) do
+      fill_color 'F0F6FC'
+      fill_rounded_rectangle([0, box_height], bounds.width, box_height, 8)
+      fill_color BLUE
+      text_box '✦ Gemini · Insights do período', at: [14, box_height - 16], width: content_width,
+        height: 16, size: 10, style: :bold
+      y = box_height - 35
+      entries.each do |lines|
+        lines.each_with_index do |line, index|
+          size = index.zero? ? 8.5 : 8
+          style = index.zero? ? :bold : :normal
+          color = index == 2 ? MUTED : INK
+          height = height_of(line, size: size, width: content_width, leading: 2)
+          text_box line, at: [14, y], width: content_width, height: height + 3,
+            size: size, style: style, color: color, leading: 2
+          y -= height + (index == 0 ? 2 : 4)
+        end
+        y -= 6
+      end
+      fill_color INK
+    end
+    move_down 12
   end
 
   def charts

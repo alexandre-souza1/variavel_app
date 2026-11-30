@@ -163,22 +163,28 @@
     <section class="app-panel invoice-insights-panel" aria-labelledby="invoice-insights-title"
       data-controller="invoice-insights" data-invoice-insights-url-value="<%= dashboard_insights_invoices_path %>">
       <div class="app-panel__header invoice-goals-header">
-        <div>
-          <span class="invoice-goals-kicker"><i class="bi bi-stars me-1"></i> Análise assistida</span>
-          <h2 id="invoice-insights-title">Insights do mês</h2>
-        </div>
+        <button type="button" class="invoice-insights-toggle" aria-expanded="false" aria-controls="invoice-insights-content"
+          data-action="invoice-insights#toggle" data-invoice-insights-target="toggle">
+          <span>
+            <span class="invoice-goals-kicker"><i class="bi bi-stars me-1"></i> Análise assistida</span>
+            <span class="invoice-insights-title" id="invoice-insights-title">Insights do mês</span>
+          </span>
+          <i class="bi bi-chevron-down" aria-hidden="true" data-invoice-insights-target="chevron"></i>
+        </button>
         <button type="button" class="az-report-btn az-report-btn--primary"
           data-action="invoice-insights#generate" data-invoice-insights-target="button">
           <i class="bi bi-stars" aria-hidden="true"></i> Gerar insights
         </button>
       </div>
-      <p class="invoice-insights-description">Destaques de gastos de manutenção por centro de custo/placa e rendimento de combustível, quando esses dados estão disponíveis para seu perfil.</p>
-      <input type="hidden" value="<%= @month %>" data-invoice-insights-target="month">
-      <input type="hidden" value="<%= @year %>" data-invoice-insights-target="year">
-      <input type="hidden" value="<%= @invoice_sector_filter %>" data-invoice-insights-target="sector">
-      <input type="hidden" value="<%= @cost_center_id %>" data-invoice-insights-target="costCenter">
-      <p class="invoice-insights-status" role="status" aria-live="polite" data-invoice-insights-target="status">A análise só é solicitada quando você clicar. O relatório gerencial em PDF também inclui estes insights.</p>
-      <div data-invoice-insights-target="results" hidden></div>
+      <div id="invoice-insights-content" class="invoice-insights-content" hidden data-invoice-insights-target="content">
+        <p class="invoice-insights-description">Compara manutenção e rendimento de combustível com a média dos três meses anteriores. O relatório gerencial em PDF também inclui estes destaques.</p>
+        <input type="hidden" value="<%= @month %>" data-invoice-insights-target="month">
+        <input type="hidden" value="<%= @year %>" data-invoice-insights-target="year">
+        <input type="hidden" value="<%= @invoice_sector_filter %>" data-invoice-insights-target="sector">
+        <input type="hidden" value="<%= @cost_center_id %>" data-invoice-insights-target="costCenter">
+        <p class="invoice-insights-status" role="status" aria-live="polite" data-invoice-insights-target="status">A análise só é solicitada quando você clicar em “Gerar insights”.</p>
+        <div data-invoice-insights-target="results" hidden></div>
+      </div>
     </section>
   <% end %>
 

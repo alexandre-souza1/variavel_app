@@ -1,11 +1,14 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["button", "month", "year", "sector", "costCenter", "status", "results"]
+  static targets = ["button", "month", "year", "sector", "costCenter", "status", "results", "content", "toggle", "chevron"]
   static values = { url: String }
 
   async generate() {
     if (this.buttonTarget.disabled) return
+    this.contentTarget.hidden = false
+    this.toggleTarget.setAttribute("aria-expanded", "true")
+    this.chevronTarget.classList.replace("bi-chevron-down", "bi-chevron-up")
     this.buttonTarget.disabled = true
     this.statusTarget.textContent = "Analisando os dados do período…"
     this.resultsTarget.hidden = true
@@ -31,16 +34,24 @@ export default class extends Controller {
     }
   }
 
+  toggle() {
+    const expanded = this.toggleTarget.getAttribute("aria-expanded") !== "true"
+    this.toggleTarget.setAttribute("aria-expanded", String(expanded))
+    this.contentTarget.hidden = !expanded
+    this.chevronTarget.classList.toggle("bi-chevron-down", !expanded)
+    this.chevronTarget.classList.toggle("bi-chevron-up", expanded)
+  }
+
   render(data) {
     const list = document.createElement("ul")
     list.className = "invoice-insights-list"
     for (const insight of data.insights || []) {
       const item = document.createElement("li")
       const title = document.createElement("strong")
-      title.textContent = `${insight.fact.subject}: `
+      title.textContent = insight.fact.subject
       const metric = document.createElement("span")
-      metric.textContent = insight.fact.unit === "BRL" ? this.currency(insight.fact.value) :
-        `${Number(insight.fact.value).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km/L`
+      metric.className = "invoice-insights-metric"
+      metric.textContent = this.comparison(insight.fact)
       const observation = document.createElement("p")
       observation.textContent = insight.observation
       item.append(title, metric, observation)
@@ -57,5 +68,20 @@ export default class extends Controller {
 
   currency(value) {
     return Number(value).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+  }
+
+  comparison(fact) {
+    const current = fact.unit === "BRL" ? this.currency(fact.value) :
+      `${Number(fact.value).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km/L`
+    const average = fact.unit === "BRL" ? this.currency(fact.baseline_average) :
+      `${Number(fact.baseline_average).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km/L`
+    const variation = Number(fact.change_percentage).toLocaleString("pt-BR", { maximumFractionDigits: 1, signDisplay: "always" })
+    const months = fact.baseline_months < 3 ? `, ${fact.baseline_months} meses com dados` : ""
+    const baseline = `média dos 3 meses anteriores${months}: ${average}`
+    if (fact.kind === "fuel_efficiency") {
+      const consumption = Number(fact.consumption_change_percentage).toLocaleString("pt-BR", { maximumFractionDigits: 1, signDisplay: "always" })
+      return `${current} · ${baseline} · consumo estimado ${consumption}%`
+    }
+    return `${current} · ${baseline} (${variation}%)`
   }
 }

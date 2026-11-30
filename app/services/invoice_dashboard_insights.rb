@@ -15,7 +15,12 @@ class InvoiceDashboardInsights
 
   def call
     facts = build_facts
-    return { insights: [], note: "Não há dados suficientes neste período para destacar tendências." } if facts.empty?
+    if facts.empty?
+      note = @comparisons_available ?
+        "Não encontrei desvios relevantes frente à média dos três meses anteriores." :
+        "Ainda não há histórico suficiente para comparar este período com os três meses anteriores."
+      return { insights: [], note: [note, report_note].compact_blank.join(" ") }
+    end
 
     api_key = ENV["GEMINI_API_KEY"].presence
     raise Unavailable, "O Gemini não está configurado para gerar os insights." unless api_key
@@ -59,14 +64,16 @@ class InvoiceDashboardInsights
   private
 
   def build_facts
+    @comparisons_available = false
     facts = maintenance_facts
     facts.concat(fuel_facts) if AiAssistant::Access.new(@user).allowed?(:consumption)
-    facts.first(LIMIT)
+    facts.sort_by { |fact| -fact[:severity].to_f }.first(LIMIT)
   end
 
   def maintenance_facts
+    periods = previous_periods
     scope = Invoice.visible_to(@user).joins(:budget_category)
-      .where(budget_categories: { sector: @report.sectors }, date_issued: @report.from..@report.to)
+      .where(budget_categories: { sector: @report.sectors }, date_issued: periods.last..@report.to)
     if @report.cost_center
       scope = scope.where(id: InvoiceNumber.where(cost_center_id: @report.cost_center.id).select(:invoice_id))
     end
@@ -76,17 +83,33 @@ class InvoiceDashboardInsights
     return [] if category_ids.empty?
 
     rows = InvoiceNumber.where(invoice_id: scope.where(budget_category_id: category_ids).select(:id))
-      .joins(:cost_center).group("cost_centers.id", "cost_centers.name").sum(:amount)
-      .sort_by { |(_id, _name), amount| -amount }.first(5)
+      .joins(:invoice, :cost_center)
+      .group("cost_centers.id", "cost_centers.name", "DATE_TRUNC('month', invoices.date_issued)").sum(:amount)
+    grouped = Hash.new { |hash, key| hash[key] = {} }
+    rows.each do |(center_id, center_name, month), amount|
+      grouped[[center_id, center_name]][month.to_date.beginning_of_month] = amount.to_f
+    end
     plates = Plate.pluck(:placa)
-    rows.each_with_index.map do |((id, name), amount), index|
-      normalized = PlateUtils.normalizar(name)
+    grouped.filter_map.with_index do |((center_id, center_name), monthly_values), index|
+      current = monthly_values.fetch(@report.from, 0.0)
+      history = periods.drop(1).map { |month| monthly_values.fetch(month, 0.0) }
+      next if history.count(&:positive?) < 2
+
+      @comparisons_available = true
+      baseline = history.sum / 3.0
+      delta = current - baseline
+      change = percent_change(delta, baseline)
+      next unless delta >= 500 && change >= 20
+
       plate_matches = plates.select do |plate|
-        PlateUtils.equivalentes(plate).map { |value| PlateUtils.normalizar(value) }.include?(normalized)
+        PlateUtils.equivalentes(plate).map { |value| PlateUtils.normalizar(value) }.include?(PlateUtils.normalizar(center_name))
       end
       plate_name = plate_matches.one? ? plate_matches.first : nil
-      { id: "maintenance_#{index + 1}", kind: "maintenance_spend", subject: plate_name ? "Placa #{plate_name}" : "Centro de custo #{name}",
-        measure: "rateio de notas de manutenção", value: amount.to_f.round(2), unit: "BRL", cost_center_id: id }
+      { id: "maintenance_#{index + 1}", kind: "maintenance_spend",
+        subject: plate_name ? "Placa #{plate_name}" : "Centro de custo #{center_name}",
+        measure: "gasto de manutenção", value: current.round(2), unit: "BRL",
+        baseline_average: baseline.round(2), change_percentage: change.round(1),
+        baseline_months: history.count(&:positive?), severity: change }
     end
   end
 
@@ -96,19 +119,47 @@ class InvoiceDashboardInsights
     selected_plate = selected_cost_center_plate
     return [] if @report.cost_center && selected_plate.blank?
 
-    report = Gasola::TeamReport.new(from: @report.from, to: @report.to, plate: selected_plate)
-    previous = Gasola::TeamReport.new(from: @report.from.prev_month, to: @report.from.prev_month.end_of_month,
-      plate: selected_plate)
-    previous_by_plate = previous.by_plate.to_h
-    report.by_plate.sort_by { |plate, totals| -totals[:liters].to_f }.first(5).filter_map.with_index do |(plate, totals), index|
-      next if plate.blank? || totals[:average].blank?
+    periods = previous_periods
+    records = GasolaSupply.consumption.where(concluded_at: periods.last.in_time_zone...@report.to.next_day.in_time_zone)
+    records = records.where(plate: selected_plate) if selected_plate.present?
+    rows = records.to_a.group_by { |row| [row.plate, row.concluded_at.in_time_zone.to_date.beginning_of_month] }
+    plates = rows.keys.map(&:first).compact.uniq
 
-      prior = previous_by_plate[plate]
-      { id: "fuel_#{index + 1}", kind: "fuel_efficiency", subject: "Placa #{plate}", measure: "rendimento médio",
-        value: totals[:average].to_f.round(2), unit: "km/L", previous_value: prior&.dig(:average)&.to_f&.round(2),
-        goal: totals[:goal]&.to_f&.round(2), achieved: totals[:achieved], liters: totals[:liters].to_f.round(2),
-        records: totals[:count], period_complete: report.complete?, previous_period_complete: previous.complete? }
+    plates.filter_map.with_index do |plate, index|
+      current_rows = rows.fetch([plate, @report.from], [])
+      current = Gasola::ConsumptionReport.summarize(current_rows)
+      next if current[:average].blank?
+
+      history_rows = periods.drop(1).flat_map { |month| rows.fetch([plate, month], []) }
+      history_months = periods.drop(1).count { |month| rows.fetch([plate, month], []).any?(&:valid_consumption?) }
+      next if history_months < 2
+
+      @comparisons_available = true
+      history = Gasola::ConsumptionReport.summarize(history_rows)
+      baseline = history[:average]
+      next if baseline.blank?
+
+      change = percent_change(current[:average] - baseline, baseline)
+      next unless change <= -5
+      consumption_change = percent_change((baseline / current[:average]) - 1, 1)
+
+      { id: "fuel_#{index + 1}", kind: "fuel_efficiency", subject: "Placa #{plate}",
+        measure: "rendimento médio", value: current[:average].to_f.round(2), unit: "km/L",
+        baseline_average: baseline.to_f.round(2), change_percentage: change.round(1),
+        consumption_change_percentage: consumption_change.round(1), baseline_months: history_months,
+        liters: current[:liters].to_f.round(2), records: current[:count],
+        severity: change.abs }
     end
+  end
+
+  def previous_periods
+    [@report.from] + (1..3).map { |months| @report.from.prev_month(months) }
+  end
+
+  def percent_change(delta, baseline)
+    return 0.0 unless baseline.to_f.positive?
+
+    delta.to_f / baseline.to_f * 100
   end
 
   def selected_cost_center_plate
@@ -131,10 +182,13 @@ class InvoiceDashboardInsights
       system_instruction: <<~TEXT,
         Gere até 5 insights curtos para o relatório financeiro do Logia, em português do Brasil.
         Use somente fatos e números do JSON fornecido. Cada insight deve apontar para um fact_id recebido.
-        Não invente causas, comparações, limites ou dados. Compare meses apenas quando previous_value existir.
-        Diga explicitamente quando a base estiver incompleta. Um gasto maior é um ponto para revisar, não
-        prova de desperdício, fraude ou falha. Para combustível, rendimento menor pode refletir rota, carga,
-        trânsito ou abastecimentos registrados; recomende conferência antes de concluir. Não repita fatos
+        Não invente causas, comparações, limites ou dados. Os fatos já incluem o valor atual e a média real
+        dos três meses anteriores, com a variação percentual. Em combustível, destaque também o consumo estimado
+        por distância quando fornecido. Use essas comparações sem recalcular valores.
+        Não mencione base de dados incompleta, sincronização ou mês em andamento; esses avisos são calculados
+        separadamente pelo app. Um gasto maior é um ponto para revisar, não prova de desperdício, fraude ou falha.
+        Para combustível, rendimento menor pode refletir rota, carga, trânsito ou abastecimentos registrados;
+        recomende conferência antes de concluir. Não repita fatos
         sem uma observação útil. observation e next_step devem ser textos curtos, sem Markdown ou links.
         Responda somente no formato JSON solicitado.
       TEXT
@@ -172,11 +226,6 @@ class InvoiceDashboardInsights
   end
 
   def report_note
-    notes = []
-    notes << "O período ainda não terminou." if @report.partial?
-    if AiAssistant::Access.new(@user).allowed?(:consumption)
-      notes << "Os dados de abastecimento são parciais." unless Gasola::TeamReport.new(from: @report.from, to: @report.to).complete?
-    end
-    notes.join(" ")
+    "O mês ainda está em andamento; os valores financeiros e de consumo são acumulados até agora." if @report.partial?
   end
 end

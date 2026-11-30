@@ -21,4 +21,50 @@ class InvoiceDashboardInsightsTest < ActiveSupport::TestCase
     assert_equal 1, result.fetch(:insights).size
     assert_equal "maintenance_1", result.fetch(:insights).first.dig(:fact, :id)
   end
+
+  test "flags a plate whose maintenance spending rises above its three month average" do
+    category = BudgetCategory.create!(name: "Manutenção de teste #{SecureRandom.hex(3)}", sector: :frota)
+    supplier = Supplier.create!(name: "Fornecedor de teste", cnpj: SecureRandom.random_number(10**14).to_s,
+      supplier_type: "other")
+    center = CostCenter.create!(name: "ABC-1234", sector: :frota)
+    Plate.create!(placa: "ABC1234", setor: "ROTA", tipo: "Caminhão", perfil: "VUC")
+    @user.update!(sector: :fleet)
+
+    [
+      [Date.new(2026, 8, 12), 1000], [Date.new(2026, 9, 12), 1000],
+      [Date.new(2026, 10, 12), 1000], [Date.new(2026, 11, 12), 1800]
+    ].each do |date, amount|
+      Invoice.create!(code: "INSIGHT-#{SecureRandom.hex(4)}", supplier: supplier, purchaser: @user,
+        budget_category: category, date_issued: date, due_date: date + 10.days,
+        invoice_numbers_attributes: [{ number: SecureRandom.hex(4), amount: amount, cost_center: center }])
+    end
+
+    fact = InvoiceDashboardInsights.new(user: @user, month: 11, year: 2026).send(:maintenance_facts).sole
+
+    assert_equal "Placa ABC1234", fact[:subject]
+    assert_equal 1800.0, fact[:value]
+    assert_equal 1000.0, fact[:baseline_average]
+    assert_equal 80.0, fact[:change_percentage]
+    assert_equal 3, fact[:baseline_months]
+  end
+
+  test "flags a plate whose fuel efficiency falls against the weighted prior three month average" do
+    [
+      [Date.new(2026, 8, 12), 450, 90], [Date.new(2026, 9, 12), 500, 100],
+      [Date.new(2026, 10, 12), 450, 90], [Date.new(2026, 11, 12), 400, 100]
+    ].each_with_index do |(date, distance, liters), index|
+      GasolaSupply.create!(external_id: "insight-fuel-#{index}", plate: "ABC-1234", registration: "INSIGHT",
+        concluded_at: date.in_time_zone, fuel: "dieselS10", category: "veículo", status: "CONCLUDED",
+        distance: distance, liters: liters, goal: 5)
+    end
+
+    fact = InvoiceDashboardInsights.new(user: @user, month: 11, year: 2026).send(:fuel_facts).sole
+
+    assert_equal "Placa ABC-1234", fact[:subject]
+    assert_equal 4.0, fact[:value]
+    assert_equal 5.0, fact[:baseline_average]
+    assert_equal(-20.0, fact[:change_percentage])
+    assert_equal 25.0, fact[:consumption_change_percentage]
+    assert_equal 3, fact[:baseline_months]
+  end
 end

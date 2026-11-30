@@ -583,7 +583,44 @@
   border-radius: 16px;
   box-shadow: 0 8px 22px rgba(15, 23, 42, .045);
   margin-bottom: 1.5rem;
-  padding: 1rem 1.25rem;
+  padding: .65rem 1rem;
+}
+
+.invoice-dashboard-page .invoice-insights-panel .app-panel__header {
+  margin: 0;
+  padding: .2rem 0;
+}
+
+.invoice-dashboard-page .invoice-insights-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  display: flex;
+  flex: 1;
+  gap: .75rem;
+  justify-content: space-between;
+  min-width: 0;
+  padding: .15rem .4rem;
+  text-align: left;
+}
+
+.invoice-dashboard-page .invoice-insights-toggle > span { display: grid; gap: .1rem; }
+.invoice-dashboard-page .invoice-insights-title { font-size: 1rem; font-weight: 700; }
+.invoice-dashboard-page .invoice-insights-toggle > i { color: var(--bs-secondary-color); }
+.invoice-dashboard-page .invoice-insights-panel .az-report-btn { flex: 0 0 auto; }
+.invoice-dashboard-page .invoice-insights-content { padding: .8rem .4rem .25rem; }
+.invoice-dashboard-page .invoice-insights-content[hidden] { display: none; }
+.invoice-dashboard-page .invoice-insights-description { margin-bottom: .5rem; }
+.invoice-dashboard-page .invoice-insights-status { margin: .5rem 0; }
+.invoice-dashboard-page .invoice-insights-metric { display: block; font-size: .83rem; margin-top: .1rem; }
+
+.invoice-dashboard-page .invoice-insights-list li {
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-left: 3px solid var(--bs-primary);
+  border-radius: 10px;
+  padding: .65rem .8rem;
 }
 
 .invoice-dashboard-page .invoice-insights-description,
