@@ -5,7 +5,7 @@ class InvoiceDashboardInsights
 
   REQUEST_TIMEOUT = 20
   TOTAL_TIMEOUT = 55
-  LIMIT = 10
+  LIMIT = 15
 
   def initialize(user:, month:, year:, sector: nil, cost_center_id: nil)
     @user = user
@@ -65,9 +65,13 @@ class InvoiceDashboardInsights
 
   def build_facts
     @comparisons_available = false
-    facts = maintenance_facts
-    facts.concat(fuel_facts) if AiAssistant::Access.new(@user).allowed?(:consumption)
-    facts.sort_by { |fact| -fact[:severity].to_f }.first(LIMIT)
+    trend_facts = maintenance_facts
+    trend_facts.concat(fuel_facts) if AiAssistant::Access.new(@user).allowed?(:consumption)
+    category_groups = trend_facts.group_by { |fact| fact[:category_id] }
+      .values.map { |facts| facts.sort_by { |fact| -fact[:severity].to_f } }
+    category_leads = category_groups.map(&:first)
+    category_extras = category_groups.flat_map { |facts| facts.drop(1) }
+    (category_leads + goal_facts + category_extras).first(LIMIT)
   end
 
   def maintenance_facts
@@ -77,20 +81,24 @@ class InvoiceDashboardInsights
     if @report.cost_center
       scope = scope.where(id: InvoiceNumber.where(cost_center_id: @report.cost_center.id).select(:invoice_id))
     end
-    category_ids = BudgetCategory.where(sector: @report.sectors).select do |category|
-      ActiveSupport::Inflector.transliterate(category.name).downcase.include?("manutencao")
-    end.map(&:id)
-    return [] if category_ids.empty?
+    categories = BudgetCategory.where(sector: @report.sectors).filter_map do |category|
+      section = expense_section(category.name)
+      [category, section] if %i[maintenance tires].include?(section)
+    end
+    return [] if categories.empty?
+    category_ids = categories.map { |category, _section| category.id }
+    category_sections = categories.to_h { |category, section| [category.id, [category.name, section, category.sector]] }
 
     rows = InvoiceNumber.where(invoice_id: scope.where(budget_category_id: category_ids).select(:id))
-      .joins(:invoice, :cost_center)
-      .group("cost_centers.id", "cost_centers.name", "DATE_TRUNC('month', invoices.date_issued)").sum(:amount)
+      .joins(:invoice, :cost_center, invoice: :budget_category)
+      .group("budget_categories.id", "budget_categories.name", "cost_centers.id", "cost_centers.name",
+        "DATE_TRUNC('month', invoices.date_issued)").sum(:amount)
     grouped = Hash.new { |hash, key| hash[key] = {} }
-    rows.each do |(center_id, center_name, month), amount|
-      grouped[[center_id, center_name]][month.to_date.beginning_of_month] = amount.to_f
+    rows.each do |(category_id, _category_name, center_id, center_name, month), amount|
+      grouped[[category_id, center_id, center_name]][month.to_date.beginning_of_month] = amount.to_f
     end
     plates = Plate.pluck(:placa)
-    grouped.filter_map.with_index do |((center_id, center_name), monthly_values), index|
+    grouped.filter_map.with_index do |((category_id, center_id, center_name), monthly_values), index|
       current = monthly_values.fetch(@report.from, 0.0)
       history = periods.drop(1).map { |month| monthly_values.fetch(month, 0.0) }
       next if history.count(&:positive?) < 2
@@ -105,9 +113,12 @@ class InvoiceDashboardInsights
         PlateUtils.equivalentes(plate).map { |value| PlateUtils.normalizar(value) }.include?(PlateUtils.normalizar(center_name))
       end
       plate_name = plate_matches.one? ? plate_matches.first : nil
-      { id: "maintenance_#{index + 1}", kind: "maintenance_spend",
+      category_name, section, category_sector = category_sections.fetch(category_id)
+      kind = { maintenance: "maintenance_spend", tires: "tire_spend" }.fetch(section)
+      { id: "spend_#{index + 1}", kind: kind, section: section.to_s,
+        category_id: category_id, category_name: category_name, category_sector: category_sector,
         subject: plate_name ? "Placa #{plate_name}" : "Centro de custo #{center_name}",
-        measure: "gasto de manutenção", value: current.round(2), unit: "BRL",
+        measure: section == :tires ? "gasto com pneus" : "gasto de manutenção", value: current.round(2), unit: "BRL",
         baseline_average: baseline.round(2), change_percentage: change.round(1),
         baseline_months: history.count(&:positive?), severity: change }
     end
@@ -115,6 +126,8 @@ class InvoiceDashboardInsights
 
   def fuel_facts
     return [] unless @report.sectors.include?("frota")
+    category = BudgetCategory.where(sector: "frota").find { |row| expense_section(row.name) == :fuel }
+    return [] unless category
 
     selected_plate = selected_cost_center_plate
     return [] if @report.cost_center && selected_plate.blank?
@@ -144,12 +157,43 @@ class InvoiceDashboardInsights
       consumption_change = percent_change((baseline / current[:average]) - 1, 1)
 
       { id: "fuel_#{index + 1}", kind: "fuel_efficiency", subject: "Placa #{plate}",
+        section: "fuel", category_id: category.id, category_name: category.name, category_sector: category.sector,
         measure: "rendimento médio", value: current[:average].to_f.round(2), unit: "km/L",
         baseline_average: baseline.to_f.round(2), change_percentage: change.round(1),
         consumption_change_percentage: consumption_change.round(1), baseline_months: history_months,
         liters: current[:liters].to_f.round(2), records: current[:count],
         severity: change.abs }
     end
+  end
+
+  def goal_facts
+    @report.goals.filter_map do |goal|
+      next unless goal[:excess].positive? || goal[:percentage].to_f >= 85
+      next unless goal[:spent].positive?
+
+      supplier = goal[:suppliers].first
+      center = goal[:cost_centers].first
+      invoice = goal[:invoices].first
+      { id: "goal_#{goal[:id]}", kind: "budget_goal", section: "package", goal_id: goal[:id],
+        goal_name: goal[:name], sector: goal[:sector], category_ids: goal[:categories].map { |category| category[:id] },
+        category_names: goal[:category_names],
+        subject: goal[:name], spent: goal[:spent].to_f.round(2), target: goal[:target].to_f.round(2),
+        excess: goal[:excess].to_f.round(2), utilization_percentage: goal[:percentage],
+        change_percentage: goal[:change_percentage], previous_spent: goal[:previous_spent]&.to_f&.round(2),
+        invoice_count: goal[:count], previous_invoice_count: goal[:previous_count],
+        leading_supplier: supplier && { name: supplier[:name], spent: supplier[:spent].to_f.round(2) },
+        leading_cost_center: center && { name: center[:name], amount: center[:amount].to_f.round(2) },
+        largest_invoice: invoice && { code: invoice[:code], supplier: invoice[:supplier], category: invoice[:category],
+          total: invoice[:total].to_f.round(2) },
+        severity: [goal[:excess].to_f, goal[:percentage].to_f].max }
+    end.first(5)
+  end
+
+  def expense_section(name)
+    normalized = ActiveSupport::Inflector.transliterate(name).downcase
+    return :fuel if normalized.match?(/combust|abastec/)
+    return :maintenance if normalized.include?("manutenc")
+    return :tires if normalized.match?(/pneu|recap/)
   end
 
   def previous_periods
@@ -180,11 +224,14 @@ class InvoiceDashboardInsights
     {
       model: model, store: false,
       system_instruction: <<~TEXT,
-        Gere até 5 insights curtos para o relatório financeiro do Logia, em português do Brasil.
+        Gere até 10 insights curtos para o relatório financeiro do Logia, em português do Brasil.
         Use somente fatos e números do JSON fornecido. Cada insight deve apontar para um fact_id recebido.
-        Não invente causas, comparações, limites ou dados. Os fatos já incluem o valor atual e a média real
+        Inclua insights de cada categoria e pacote que tenham fatos relevantes. Não invente causas,
+        comparações, limites ou dados. Os fatos já incluem o valor atual e a média real
         dos três meses anteriores, com a variação percentual. Em combustível, destaque também o consumo estimado
-        por distância quando fornecido. Use essas comparações sem recalcular valores.
+        por distância quando fornecido. Em pacotes acima da meta, aponte fatores que merecem investigação com
+        base no fornecedor, centro de custo, notas e variação fornecidos. Trate qualquer possível motivo como
+        hipótese a verificar, nunca como causa comprovada. Use essas comparações sem recalcular valores.
         Não mencione base de dados incompleta, sincronização ou mês em andamento; esses avisos são calculados
         separadamente pelo app. Um gasto maior é um ponto para revisar, não prova de desperdício, fraude ou falha.
         Para combustível, rendimento menor pode refletir rota, carga, trânsito ou abastecimentos registrados;
@@ -194,7 +241,7 @@ class InvoiceDashboardInsights
       TEXT
       input: [{ type: "text", text: JSON.generate(period: @report.from.strftime("%m/%Y"), facts: facts) }],
       response_format: { type: "text", mime_type: "application/json", schema: schema },
-      generation_config: { temperature: 0.15, max_output_tokens: 1000 }
+      generation_config: { temperature: 0.15, max_output_tokens: 2200 }
     }
   end
 
@@ -217,7 +264,7 @@ class InvoiceDashboardInsights
 
       { fact: allowed.fetch(row["fact_id"]), observation: observation,
         next_step: row["next_step"].to_s.strip.truncate(240) }
-    end.first(5)
+    end.uniq { |insight| insight[:fact][:id] }.first(10)
     raise Unavailable, "O Gemini não retornou insights válidos. Tente novamente." if insights.empty?
 
     { insights: insights, note: report_note }

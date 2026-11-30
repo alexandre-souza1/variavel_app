@@ -43,12 +43,27 @@ export default class extends Controller {
   }
 
   render(data) {
-    const list = document.createElement("ul")
-    list.className = "invoice-insights-list"
+    const groups = new Map()
     for (const insight of data.insights || []) {
+      const fact = insight.fact
+      const heading = fact.section === "package" ? `Pacote · ${fact.goal_name}` : fact.category_name || fact.section
+      if (!groups.has(heading)) groups.set(heading, [])
+      groups.get(heading).push(insight)
+    }
+    this.resultsTarget.replaceChildren()
+    for (const [heading, insights] of groups) {
+      const section = document.createElement("section")
+      section.className = "invoice-insights-group"
+      const groupTitle = document.createElement("h3")
+      groupTitle.textContent = heading
+      const list = document.createElement("ul")
+      list.className = "invoice-insights-list"
+      section.append(groupTitle, list)
+      this.resultsTarget.append(section)
+      for (const insight of insights) {
       const item = document.createElement("li")
       const title = document.createElement("strong")
-      title.textContent = insight.fact.subject
+      title.textContent = insight.fact.subject || insight.fact.goal_name
       const metric = document.createElement("span")
       metric.className = "invoice-insights-metric"
       metric.textContent = this.comparison(insight.fact)
@@ -61,9 +76,9 @@ export default class extends Controller {
         item.append(next)
       }
       list.append(item)
+      }
     }
-    this.resultsTarget.append(list)
-    this.resultsTarget.hidden = list.children.length === 0
+    this.resultsTarget.hidden = groups.size === 0
   }
 
   currency(value) {
@@ -71,6 +86,11 @@ export default class extends Controller {
   }
 
   comparison(fact) {
+    if (fact.kind === "budget_goal") {
+      const amount = `${this.currency(fact.spent)} de ${this.currency(fact.target)}`
+      const status = fact.excess > 0 ? `estouro ${this.currency(fact.excess)}` : `${Number(fact.utilization_percentage).toLocaleString("pt-BR")}% da meta`
+      return `${amount} · ${status}`
+    }
     const current = fact.unit === "BRL" ? this.currency(fact.value) :
       `${Number(fact.value).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km/L`
     const average = fact.unit === "BRL" ? this.currency(fact.baseline_average) :

@@ -48,32 +48,49 @@ class InvoiceManagementPdf < Prawn::Document
     move_down 8
     text 'Metas: vigentes no mês, ano e setor selecionados, inclusive quando iniciadas em meses anteriores. Uma meta pode agrupar várias categorias; categorias podem participar de mais de uma meta. Os valores das metas e seus excessos não são somados como um único orçamento.', size: 8, color: MUTED
     move_down 14
-    insight_bubble if @insights
     title 'Alertas e avaliação técnica'
     report_table([['Ocorrência', 'Evidência e interpretação'], *@report.alerts], [0.25, 0.75])
     move_down 10
     text 'Avaliação calculada pelo app, sem uso de IA. Os pontos de investigação são hipóteses a validar nos documentos; os dados não comprovam a causa de um estouro.', size: 8, color: MUTED
   end
 
-  def insight_bubble
-    insights = Array(@insights[:insights])
+  def insight_bubble(insights, heading:)
     entries = insights.map do |row|
       fact = row[:fact]
-      current = fact[:unit] == 'BRL' ? money(fact[:value]) : "#{number_with_precision(fact[:value], precision: 2, separator: ',')} km/L"
-      average = fact[:unit] == 'BRL' ? money(fact[:baseline_average]) : "#{number_with_precision(fact[:baseline_average], precision: 2, separator: ',')} km/L"
-      variation_value = number_with_precision(fact[:change_percentage].abs, precision: 1, separator: ',')
-      variation = "#{fact[:change_percentage].positive? ? '+' : '-'}#{variation_value}"
-      months = fact[:baseline_months] < 3 ? ", #{fact[:baseline_months]} meses com dados" : ''
-      baseline = "média dos 3 meses anteriores#{months}: #{average}"
-      comparison = if fact[:kind] == 'fuel_efficiency'
-        consumption_value = number_with_precision(fact[:consumption_change_percentage].abs, precision: 1, separator: ',')
-        consumption = "#{fact[:consumption_change_percentage].positive? ? '+' : '-'}#{consumption_value}"
-        "#{fact[:subject]} · #{current} vs #{baseline} · consumo estimado #{consumption}%"
+      if fact[:kind] == 'budget_goal'
+        amount = money(fact[:spent])
+        target = money(fact[:target])
+        status = fact[:excess].positive? ? "estouro de #{money(fact[:excess])}" : "saldo de #{money(fact[:target] - fact[:spent])}"
+        lines = ["#{fact[:goal_name]} · #{amount} de #{target} (#{number_with_precision(fact[:utilization_percentage], precision: 1, separator: ',')}% da meta; #{status})"]
+        if (supplier = fact[:leading_supplier])
+          lines << "Fornecedor de maior valor no pacote: #{supplier[:name]} · #{money(supplier[:spent])}."
+        end
+        if (center = fact[:leading_cost_center])
+          lines << "Centro de custo com maior rateio: #{center[:name]} · #{money(center[:amount])}."
+        end
+        if (invoice = fact[:largest_invoice])
+          lines << "Maior nota: #{invoice[:code].presence || 'sem número'} · #{invoice[:supplier]} · #{money(invoice[:total])}."
+        end
+        lines << "Variação frente ao mês anterior: #{percent(fact[:change_percentage])}." if fact[:change_percentage]
+        lines
       else
-        "#{fact[:subject]} · #{current} vs #{baseline} (#{variation}%)"
+        current = fact[:unit] == 'BRL' ? money(fact[:value]) : "#{number_with_precision(fact[:value], precision: 2, separator: ',')} km/L"
+        average = fact[:unit] == 'BRL' ? money(fact[:baseline_average]) : "#{number_with_precision(fact[:baseline_average], precision: 2, separator: ',')} km/L"
+        variation_value = number_with_precision(fact[:change_percentage].abs, precision: 1, separator: ',')
+        variation = "#{fact[:change_percentage].positive? ? '+' : '-'}#{variation_value}"
+        months = fact[:baseline_months] < 3 ? ", #{fact[:baseline_months]} meses com dados" : ''
+        baseline = "média dos 3 meses anteriores#{months}: #{average}"
+        comparison = if fact[:kind] == 'fuel_efficiency'
+          consumption_value = number_with_precision(fact[:consumption_change_percentage].abs, precision: 1, separator: ',')
+          consumption = "#{fact[:consumption_change_percentage].positive? ? '+' : '-'}#{consumption_value}"
+          "#{fact[:subject]} · #{current} vs #{baseline} · consumo estimado #{consumption}%"
+        else
+          "#{fact[:subject]} · #{current} vs #{baseline} (#{variation}%)"
+        end
+        [comparison]
       end
-      [comparison,
-       row[:observation], row[:next_step].presence && "Próxima conferência: #{row[:next_step]}"].compact
+        .concat([row[:observation], row[:next_step].presence && "Próxima conferência: #{row[:next_step]}"])
+        .compact
     end
     entries = [[@insights[:note].presence || 'Não há histórico suficiente para uma comparação neste período.']] if entries.empty?
     content_width = bounds.width - 30
@@ -85,7 +102,7 @@ class InvoiceManagementPdf < Prawn::Document
       fill_color 'F0F6FC'
       fill_rounded_rectangle([0, box_height], bounds.width, box_height, 8)
       fill_color BLUE
-      text_box '✦ Gemini · Insights do período', at: [14, box_height - 16], width: content_width,
+      text_box heading, at: [14, box_height - 16], width: content_width,
         height: 16, size: 10, style: :bold
       y = box_height - 35
       entries.each do |lines|
@@ -156,6 +173,8 @@ class InvoiceManagementPdf < Prawn::Document
       text "#{@report.from.strftime('%m/%Y')} · Categorias: #{goal[:category_names].join(' · ')}", size: 8, color: MUTED
       move_down 10
       report_table([['Aspecto', 'Avaliação e investigação'], *@report.assessment(goal)], [0.24, 0.76])
+      package_insights = insights_for_goal(goal[:id])
+      insight_bubble(package_insights, heading: "✦ Gemini · Análise do pacote #{goal[:name]}") if package_insights.any?
       move_down 14
       title 'Categorias que compõem a meta'
       category_table(goal[:categories])
@@ -179,10 +198,42 @@ class InvoiceManagementPdf < Prawn::Document
 
   def category_pages
     start_new_page
-    title 'Categorias · comparação completa'
-    category_table(@report.categories)
-    move_down 12
-    text 'A comparação anterior usa as mesmas categorias. Sem registros anteriores, a variação fica indisponível. Participação no gasto não equivale a desvio de uma meta individual por categoria.', size: 8, color: MUTED
+    title 'Despesas por categoria · análise e pontos de atenção'
+    categories = @report.categories.index_by { |row| row[:id] }
+    insight_groups = Array(@insights&.dig(:insights)).group_by { |row| row.dig(:fact, :category_id) }
+    category_ids = (categories.keys | insight_groups.keys.compact).sort_by do |id|
+      categories.dig(id, :name) || insight_groups.dig(id, 0, :fact, :category_name).to_s
+    end
+    if category_ids.empty?
+      text 'Sem categorias ou análises específicas para este período.'
+      return
+    end
+    category_ids.each do |category_id|
+      row = categories[category_id]
+      insights = Array(insight_groups[category_id])
+      fact = insights.first&.dig(:fact)
+      title row&.fetch(:name) || fact[:category_name]
+      if row
+        category_table([row])
+      else
+        text 'Sem lançamentos de notas fiscais nesta categoria no período; os dados complementares abaixo vêm do controle de abastecimentos.', size: 8, color: MUTED
+      end
+      insight_bubble(insights, heading: "✦ Gemini · #{category_section_label(fact || {})}") if insights.any?
+      move_down 12
+    end
+  end
+
+  def insights_for_category(category_id)
+    Array(@insights&.dig(:insights)).select { |row| row.dig(:fact, :category_id) == category_id }
+  end
+
+  def insights_for_goal(goal_id)
+    Array(@insights&.dig(:insights)).select { |row| row.dig(:fact, :goal_id) == goal_id }
+  end
+
+  def category_section_label(fact)
+    { 'fuel' => 'Combustíveis', 'maintenance' => 'Manutenção', 'tires' => 'Pneus' }
+      .fetch(fact[:section].to_s, 'Pontos de atenção')
   end
 
   def category_table(rows)

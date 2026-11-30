@@ -23,7 +23,7 @@ class InvoiceDashboardInsightsTest < ActiveSupport::TestCase
   end
 
   test "flags a plate whose maintenance spending rises above its three month average" do
-    category = BudgetCategory.create!(name: "Manutenção de teste #{SecureRandom.hex(3)}", sector: :frota)
+    category = BudgetCategory.create!(name: "118 - GASTOS COM MANUTENÇÕES · FROTA #{SecureRandom.hex(3)}", sector: :frota)
     supplier = Supplier.create!(name: "Fornecedor de teste", cnpj: SecureRandom.random_number(10**14).to_s,
       supplier_type: "other")
     center = CostCenter.create!(name: "ABC-1234", sector: :frota)
@@ -46,9 +46,39 @@ class InvoiceDashboardInsightsTest < ActiveSupport::TestCase
     assert_equal 1000.0, fact[:baseline_average]
     assert_equal 80.0, fact[:change_percentage]
     assert_equal 3, fact[:baseline_months]
+    assert_equal "maintenance", fact[:section]
+    assert_equal category.id, fact[:category_id]
+
+    goal = InvoiceGoal.create!(name: "Pacote de manutenção", sector: :frota,
+      reference_month: Date.new(2026, 11, 1), target_amount: 1000, budget_categories: [category])
+    package_fact = InvoiceDashboardInsights.new(user: @user, month: 11, year: 2026).send(:goal_facts).sole
+    assert_equal goal.id, package_fact[:goal_id]
+    assert_equal 800.0, package_fact[:excess]
+  end
+
+  test "classifies tire cost anomalies under their matching category" do
+    category = BudgetCategory.create!(name: "119 - GASTOS COM PNEUS · FROTA", sector: :frota)
+    supplier = Supplier.create!(name: "Fornecedor de pneus", cnpj: SecureRandom.random_number(10**14).to_s,
+      supplier_type: "other")
+    center = CostCenter.create!(name: "Centro pneus", sector: :frota)
+    @user.update!(sector: :fleet)
+
+    [[Date.new(2026, 8, 12), 1000], [Date.new(2026, 9, 12), 1000], [Date.new(2026, 11, 12), 1500]].each do |date, amount|
+      Invoice.create!(code: "TIRE-#{SecureRandom.hex(4)}", supplier: supplier, purchaser: @user,
+        budget_category: category, date_issued: date, due_date: date + 10.days,
+        invoice_numbers_attributes: [{ number: SecureRandom.hex(4), amount: amount, cost_center: center }])
+    end
+
+    fact = InvoiceDashboardInsights.new(user: @user, month: 11, year: 2026).send(:maintenance_facts).sole
+
+    assert_equal "tire_spend", fact[:kind]
+    assert_equal "tires", fact[:section]
+    assert_equal category.id, fact[:category_id]
+    assert_operator fact[:change_percentage], :>, 20
   end
 
   test "flags a plate whose fuel efficiency falls against the weighted prior three month average" do
+    category = BudgetCategory.create!(name: "116 - GASTOS COM COMBUSTÍVEIS · FROTA", sector: :frota)
     [
       [Date.new(2026, 8, 12), 450, 90], [Date.new(2026, 9, 12), 500, 100],
       [Date.new(2026, 10, 12), 450, 90], [Date.new(2026, 11, 12), 400, 100]
@@ -66,5 +96,7 @@ class InvoiceDashboardInsightsTest < ActiveSupport::TestCase
     assert_equal(-20.0, fact[:change_percentage])
     assert_equal 25.0, fact[:consumption_change_percentage]
     assert_equal 3, fact[:baseline_months]
+    assert_equal "fuel", fact[:section]
+    assert_equal category.id, fact[:category_id]
   end
 end
