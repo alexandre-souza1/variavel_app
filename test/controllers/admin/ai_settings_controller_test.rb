@@ -28,7 +28,7 @@ class Admin::AiSettingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 30, AiSetting.current.meeting_audio_max_minutes
   end
 
-  test "administrador vê os quatro modelos e salva limites sem confundir branco com zero" do
+  test "administrador vê os modelos disponíveis e salva limites sem confundir branco com zero" do
     users(:one).update!(role: :admin)
     patch admin_ai_setting_url, params: { ai_setting: { model_limits: {
       "gemini-3.6-flash" => { rpm: "10", tpm: "100000", rpd: "100" },
@@ -42,11 +42,11 @@ class Admin::AiSettingsControllerTest < ActionDispatch::IntegrationTest
 
     get edit_admin_ai_setting_url(tab: "models")
     assert_response :success
-    assert_select ".ai-usage-card", count: 4
+    assert_select ".ai-usage-card", count: AiSetting::MODELS.size
     assert_select ".ai-usage-card[data-model='gemini-3.6-flash'] .ai-usage-card__primary", text: "Prioritário"
     assert_select ".ai-model-limits input[type='number']", count: 0
     get edit_admin_ai_setting_url(tab: "settings")
-    assert_select ".ai-model-limits input[type='number']", count: 12
+    assert_select ".ai-model-limits input[type='number']", count: AiSetting::MODELS.size * 3
     assert_select "a[href=?]", "https://aistudio.google.com/usage?tab=rate-limit"
   end
 

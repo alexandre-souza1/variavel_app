@@ -1,9 +1,20 @@
 class AiSetting < ApplicationRecord
   MODELS = {
     "Gemini 3.6 Flash" => "gemini-3.6-flash",
+    "Gemini 3.8 Flash" => "gemini-3.8-flash",
+    "Gemini 4 Hydrogen" => "gemini-4-hydrogen",
     "Gemini 3.1 Flash-Lite" => "gemini-3.1-flash-lite",
     "Gemini 3.5 Flash-Lite" => "gemini-3.5-flash-lite",
     "Gemini 2.5 Flash-Lite" => "gemini-2.5-flash-lite"
+  }.freeze
+
+  DEFAULT_MODEL_LIMITS = {
+    "gemini-3.6-flash" => { "rpm" => 5, "tpm" => 250_000, "rpd" => 20 },
+    "gemini-3.8-flash" => { "rpm" => 5, "tpm" => 250_000, "rpd" => 20 },
+    "gemini-4-hydrogen" => { "rpm" => 5, "tpm" => 250_000, "rpd" => 20 },
+    "gemini-3.1-flash-lite" => { "rpm" => 15, "tpm" => 250_000, "rpd" => 500 },
+    "gemini-3.5-flash-lite" => { "rpm" => 15, "tpm" => 250_000, "rpd" => 500 },
+    "gemini-2.5-flash-lite" => { "rpm" => 10, "tpm" => 250_000, "rpd" => 20 }
   }.freeze
 
   QUOTA_DIMENSIONS = { "rpm" => "Requisições/minuto", "tpm" => "Tokens de entrada/minuto", "rpd" => "Requisições/dia" }.freeze
@@ -16,7 +27,7 @@ class AiSetting < ApplicationRecord
             numericality: { only_integer: true, greater_than: 0, less_than_or_equal_to: 180 }
 
   def self.current
-    first_or_create!
+    first_or_create!(model_limits: DEFAULT_MODEL_LIMITS)
   end
 
   def self.primary_model

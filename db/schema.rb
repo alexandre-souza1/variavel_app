@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_16_120000) do
+ActiveRecord::Schema[7.1].define(version: 2026_11_30_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_stat_statements"
   enable_extension "plpgsql"
@@ -1461,6 +1461,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_16_120000) do
     t.boolean "action_plan_inbox_collapsed", default: false, null: false
     t.boolean "daily_summary_enabled", default: false, null: false
     t.datetime "daily_summary_next_run_at"
+    t.string "preferred_ai_model"
     t.index ["active"], name: "index_users_on_active"
     t.index ["daily_summary_next_run_at"], name: "index_users_on_daily_summary_next_run_at", where: "((daily_summary_enabled = true) AND (active = true))"
     t.index ["email"], name: "index_users_on_email", unique: true

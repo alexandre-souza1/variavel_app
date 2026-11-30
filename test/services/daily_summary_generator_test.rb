@@ -52,6 +52,22 @@ class DailySummaryGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "uses the user's preferred model for the daily summary" do
+    @user.update!(role: :supervisor, preferred_ai_model: "gemini-4-hydrogen")
+    payload = nil
+    Faraday.stub(:post, lambda { |_url, &block|
+      request = Struct.new(:headers, :options, :body).new({}, Struct.new(:timeout, :open_timeout).new, nil)
+      block.call(request)
+      payload = JSON.parse(request.body)
+      response
+    }) do
+      generator.call
+    end
+
+    assert_equal "gemini-4-hydrogen", payload.fetch("model")
+    assert_equal "gemini-4-hydrogen", AiApiRequest.last.model
+  end
+
   test "quota and network failures fall back to another configured model" do
     attempts = 0
     transport = ->(*) do

@@ -67,6 +67,17 @@
         </div>
         <div class="form-text">A escolha vale para o claro e o escuro. O modo de exibição continua separado.</div>
       </div>
+      <% if user == current_user && user.can_choose_ai_model_preference? %>
+        <div class="col-md-6">
+          <%= f.label :preferred_ai_model, "Meu modelo preferido de IA", class: "form-label fw-semibold" %>
+          <% default_model_name = AiSetting::MODELS.key(AiSetting.current.primary_model) || AiSetting.current.primary_model %>
+          <%= f.select :preferred_ai_model,
+            AiSetting::MODELS.map { |label, value| [label, value] },
+            { include_blank: "Usar modelo padrão do sistema (#{default_model_name})" },
+            class: "form-select" %>
+          <div class="form-text">Vale para as consultas de IA feitas por você. Deixe o padrão selecionado para acompanhar a configuração geral.</div>
+        </div>
+      <% end %>
       <% if current_user.admin? %>
         <div class="col-md-6">
           <%= f.label :role, "Perfil de acesso", class: "form-label fw-semibold" %>

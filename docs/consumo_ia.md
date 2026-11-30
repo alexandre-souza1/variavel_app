@@ -16,11 +16,13 @@ A migração de 15/10/2026 configura os valores enviados pelo administrador, usa
 | Modelo | RPM | TPM de entrada | RPD |
 | --- | ---: | ---: | ---: |
 | Gemini 3.6 Flash | 5 | 250.000 | 20 |
+| Gemini 3.8 Flash | 5 | 250.000 | 20 |
+| Gemini 4 Hydrogen | 5 | 250.000 | 20 |
 | Gemini 3.1 Flash-Lite | 15 | 250.000 | 500 |
 | Gemini 3.5 Flash-Lite | 15 | 250.000 | 500 |
 | Gemini 2.5 Flash-Lite | 10 | 250.000 | 20 |
 
-Os demais modelos listados no AI Studio não são adicionados à seleção do app por esta alteração.
+Os demais modelos listados no AI Studio não são adicionados à seleção do app por esta alteração. Gemini 3.8 Flash e Gemini 4 Hydrogen ficam disponíveis para seleção. Admin → Configurações de IA define o modelo padrão do sistema; administradores e supervisores podem escolher uma preferência individual no próprio cadastro. As cotas de cada projeto podem mudar e devem ser revisadas no AI Studio.
 
 ## Configurar
 
@@ -31,6 +33,8 @@ Os demais modelos listados no AI Studio não são adicionados à seleção do ap
 5. Use **Atualizar dados** para buscar os dados registrados mais recentes. Abrir a página consulta o banco do app, sem gerar chamadas ao Gemini.
 
 Os limites variam por projeto, modelo e nível da conta. Confira os valores quando houver mudanças no AI Studio. As cotas diárias do Gemini renovam à meia-noite do Pacífico; o painel converte os horários para Brasília, considerando as mudanças de horário de verão na origem. [Documentação de cotas do Gemini](https://ai.google.dev/gemini-api/docs/rate-limits).
+
+Administradores e supervisores podem escolher seu modelo preferido no próprio cadastro. A preferência vale somente para as chamadas iniciadas por aquela conta; deixá-la em branco usa o modelo padrão do sistema. Usuários comuns, mecânicos e colaboradores sem conta usam o modelo padrão. A escolha pessoal não altera o modelo padrão nem as preferências de outras contas.
 
 ## O que entra na contagem
 

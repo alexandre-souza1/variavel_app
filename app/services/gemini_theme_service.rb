@@ -33,7 +33,7 @@ class GeminiThemeService
     raise Unavailable.new(:not_configured) unless api_key
 
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + TOTAL_TIMEOUT
-    models = ([AiSetting.current.primary_model] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
+    models = ([AiModelSelector.for(@user)] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
     failure = Unavailable.new(:provider)
     models.each do |model|
       remaining = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)

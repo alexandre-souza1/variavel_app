@@ -96,6 +96,8 @@ class Admin::UsersController < ApplicationController
       permitted << :sector
     end
 
+    permitted << :preferred_ai_model if @user == current_user && current_user.can_choose_ai_model_preference?
+
     permitted << :password if password_params_present?
     permitted << :password_confirmation if password_params_present?
 

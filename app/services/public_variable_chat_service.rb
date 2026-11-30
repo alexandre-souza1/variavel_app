@@ -48,7 +48,7 @@ class PublicVariableChatService
   end
 
   def model_candidates
-    configured = AiSetting.current.primary_model
+    configured = AiModelSelector.for(@user)
     fallbacks = ENV["GEMINI_FALLBACK_MODELS"].to_s.split(",").map(&:strip).reject(&:blank?)
     fallbacks = DEFAULT_FALLBACK_MODELS if fallbacks.empty?
     ([configured] + fallbacks).uniq

@@ -79,7 +79,7 @@ module AiAssistant
     end
 
     def request(input, final:)
-      models = ([@model || AiSetting.current.primary_model] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
+      models = ([@model || AiModelSelector.for(@user)] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
       failure = nil
       models.each do |model|
         @attempted_model = model

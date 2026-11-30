@@ -45,10 +45,21 @@ class User < ApplicationRecord
   scope :active, -> { where(active: true) }
   scope :inactive, -> { where(active: false) }
 
+  validates :preferred_ai_model, inclusion: { in: ->(_user) { AiSetting::MODELS.values }, allow_blank: true }
+  before_validation :clear_ineligible_ai_model_preference
+
+  def can_choose_ai_model_preference?
+    admin? || supervisor?
+  end
+
   before_save :schedule_daily_summary, if: :will_save_change_to_daily_summary_enabled?
 
   private def schedule_daily_summary
     self.daily_summary_next_run_at = daily_summary_enabled? ? DailySummary.next_delivery : nil
+  end
+
+  private def clear_ineligible_ai_model_preference
+    self.preferred_ai_model = nil unless can_choose_ai_model_preference?
   end
 
   def personal_inbox!
