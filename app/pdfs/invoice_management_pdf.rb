@@ -92,30 +92,40 @@ class InvoiceManagementPdf < Prawn::Document
         .concat([row[:observation], row[:next_step].presence && "Próxima conferência: #{row[:next_step]}"])
         .compact
     end
-    entries = [[@insights[:note].presence || 'Não há histórico suficiente para uma comparação neste período.']] if entries.empty?
+    return if entries.empty?
+
     content_width = bounds.width - 30
-    text_heights = entries.flatten.map { |line| height_of(line, size: 8, width: content_width, leading: 2) }
-    box_height = 42 + text_heights.sum + (entries.sum(&:size) * 5) + 12
-    start_new_page if cursor < box_height + 16
+    text_heights = entries.map do |lines|
+      lines.each_with_index.map do |line, index|
+        height_of(line, size: index.zero? ? 8.5 : 8, width: content_width, leading: 2)
+      end
+    end
+    line_gaps = entries.sum { |lines| [lines.size - 1, 0].max * 2 + 4 }
+    box_height = 42 + text_heights.flatten.sum + line_gaps
+    move_down 8
+    start_new_page if cursor < box_height + 12
 
     bounding_box([0, cursor], width: bounds.width, height: box_height) do
       fill_color 'F0F6FC'
       fill_rounded_rectangle([0, box_height], bounds.width, box_height, 8)
+      stroke_color 'D6E5F4'
+      line_width 0.7
+      stroke { rounded_rectangle([0, box_height], bounds.width, box_height, 8) }
       fill_color BLUE
       text_box heading, at: [14, box_height - 16], width: content_width,
         height: 16, size: 10, style: :bold
-      y = box_height - 35
-      entries.each do |lines|
+      y = box_height - 34
+      entries.each_with_index do |lines, entry_index|
         lines.each_with_index do |line, index|
           size = index.zero? ? 8.5 : 8
           style = index.zero? ? :bold : :normal
           color = index == 2 ? MUTED : INK
-          height = height_of(line, size: size, width: content_width, leading: 2)
-          text_box line, at: [14, y], width: content_width, height: height + 3,
+          height = text_heights[entry_index][index]
+          text_box line, at: [14, y], width: content_width, height: height + 1,
             size: size, style: style, color: color, leading: 2
-          y -= height + (index == 0 ? 2 : 4)
+          y -= height + 2
         end
-        y -= 6
+        y -= 2
       end
       fill_color INK
     end
