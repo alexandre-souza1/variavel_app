@@ -17,7 +17,30 @@
     <div class="app-panel__body chart-body">
       <%= bar_chart @usage_report.model_data, id: "ai-usage-models", height: "300px", min: 0, round: 0, thousands: ".", decimal: ",",
         empty: "Sem chamadas aceitas neste período", library: { scales: { x: { ticks: { precision: 0 } } } } %>
+      <% model_status_rows = @usage_report.model_status_data %>
+      <div class="ai-report-model-status">
+        <h3>Resultado das tentativas por modelo</h3>
+        <div class="table-responsive">
+          <table class="table table-sm table-striped align-middle ai-report-model-status__table">
+            <thead><tr><th scope="col">Modelo</th><th scope="col">Aceitas</th><th scope="col">Falhas</th><th scope="col">Status das falhas</th></tr></thead>
+            <tbody>
+              <% model_status_rows.each do |row| %>
+                <tr>
+                  <th scope="row"><%= row[:label] %></th>
+                  <td><%= ai_usage_number(row[:accepted]) %></td>
+                  <td><%= ai_usage_number(row[:failures]) %></td>
+                  <td><%= row[:failure_statuses].map { |status, count| "#{status} × #{ai_usage_number(count)}" }.join(" · ").presence || "—" %></td>
+                </tr>
+              <% end %>
+              <% if model_status_rows.empty? %>
+                <tr><td colspan="4">Nenhuma tentativa registrada neste período.</td></tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+        <p class="ai-report-model-status__note">O relatório registra o status HTTP das tentativas, sem armazenar prompts ou respostas. “Sem resposta” indica falha de conexão ou timeout.</p>
+      </div>
     </div>
   </section>
 </div>
-<div class="ai-report-info"><i class="bi bi-info-circle" aria-hidden="true"></i><p>Uma pergunta pode gerar várias chamadas. Gráficos e totais usam os registros do aplicativo desde <%= l(@usage_dashboard.tracked_since.in_time_zone, format: "%d/%m/%Y às %H:%M") %>. <%= link_to "Ver disponibilidade e cotas dos modelos", ai_settings_tab_path("models") %>.</p></div>
+<div class="ai-report-info"><i class="bi bi-info-circle" aria-hidden="true"></i><p>Uma pergunta pode gerar várias chamadas. Os gráficos contam chamadas aceitas; a tabela acima mostra também falhas e seus status. Dados registrados pelo aplicativo desde <%= l(@usage_dashboard.tracked_since.in_time_zone, format: "%d/%m/%Y às %H:%M") %>. <%= link_to "Ver disponibilidade e cotas dos modelos", ai_settings_tab_path("models") %>.</p></div>

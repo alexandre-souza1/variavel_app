@@ -78,6 +78,23 @@ class Admin::AiSettingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#ai-tab-overview"
   end
 
+  test "overview shows attempts and failure statuses separated by model" do
+    users(:one).update!(role: :admin)
+    AiApiRequest.create!(user: users(:one), model: "gemini-4-hydrogen", feature: "invoice_insights",
+      requested_at: Time.current, http_status: 404, duration_ms: 100,
+      credential_fingerprint: AiApiRequest.current_credential_fingerprint)
+    AiApiRequest.create!(user: users(:one), model: "gemini-3.1-flash-lite", feature: "invoice_insights",
+      requested_at: Time.current, http_status: 200, duration_ms: 100, input_tokens: 20,
+      credential_fingerprint: AiApiRequest.current_credential_fingerprint)
+
+    get edit_admin_ai_setting_url(tab: "overview")
+
+    assert_response :success
+    assert_select ".ai-report-model-status__table", text: /Gemini 4 Hydrogen/
+    assert_select ".ai-report-model-status__table", text: /404 × 1/
+    assert_select ".ai-report-model-status__table", text: /Gemini 3.1 Flash-Lite/
+  end
+
   test "user statistics contain metadata and never read or expose private conversations" do
     users(:one).update!(role: :admin)
     users(:two).update!(name: "Bruno")

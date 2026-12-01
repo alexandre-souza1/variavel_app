@@ -26,7 +26,8 @@ class InvoiceDashboardInsights
     raise Unavailable, "O Gemini não está configurado para gerar os insights." unless api_key
 
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + TOTAL_TIMEOUT
-    models = ([AiModelSelector.for(@user)] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
+    preferred_model = AiModelSelector.for(@user)
+    models = ([preferred_model] + GeminiMeetingService::DEFAULT_FALLBACK_MODELS).uniq.first(3)
     failure = Unavailable.new("Não foi possível gerar os insights agora. Tente novamente em instantes.")
 
     models.each do |model|
@@ -48,7 +49,9 @@ class InvoiceDashboardInsights
         next
       end
 
-      return validate_response(response.body, facts) if response.success?
+      if response.success?
+        return validate_response(response.body, facts).merge(model_metadata(model, preferred_model))
+      end
 
       failure = if response.status == 429
         Unavailable.new("O limite de uso do Gemini foi atingido. Tente novamente mais tarde.")
@@ -270,6 +273,16 @@ class InvoiceDashboardInsights
     { insights: insights, note: report_note }
   rescue JSON::ParserError, KeyError, TypeError
     raise Unavailable, "O Gemini não retornou insights válidos. Tente novamente."
+  end
+
+  def model_metadata(model, preferred_model)
+    {
+      model: model,
+      model_label: AiSetting::MODELS.key(model) || model,
+      preferred_model: preferred_model,
+      preferred_model_label: AiSetting::MODELS.key(preferred_model) || preferred_model,
+      fallback: model != preferred_model
+    }
   end
 
   def report_note

@@ -22,6 +22,15 @@ class InvoiceDashboardInsightsTest < ActiveSupport::TestCase
     assert_equal "maintenance_1", result.fetch(:insights).first.dig(:fact, :id)
   end
 
+  test "reports when the insights were answered by a fallback model" do
+    metadata = @service.send(:model_metadata, "gemini-3.1-flash-lite", "gemini-4-hydrogen")
+
+    assert_equal "Gemini 3.1 Flash-Lite", metadata[:model_label]
+    assert_equal "Gemini 4 Hydrogen", metadata[:preferred_model_label]
+    assert_equal "gemini-3.1-flash-lite", metadata[:model]
+    assert_equal true, metadata[:fallback]
+  end
+
   test "flags a plate whose maintenance spending rises above its three month average" do
     category = BudgetCategory.create!(name: "118 - GASTOS COM MANUTENÇÕES · FROTA #{SecureRandom.hex(3)}", sector: :frota)
     supplier = Supplier.create!(name: "Fornecedor de teste", cnpj: SecureRandom.random_number(10**14).to_s,

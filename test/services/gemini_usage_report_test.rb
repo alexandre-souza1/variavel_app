@@ -57,6 +57,24 @@ class GeminiUsageReportTest < ActiveSupport::TestCase
     assert_equal 1, report.users[:rows].first[:accepted]
   end
 
+  test "model status breakdown includes accepted calls and failed HTTP statuses per model" do
+    record(model: "gemini-4-hydrogen", status: 404)
+    record(model: "gemini-4-hydrogen", status: nil)
+    record(model: "gemini-4-hydrogen", status: 200)
+    record(model: "gemini-3.1-flash-lite", status: 503)
+
+    rows = GeminiUsageReport.new(now: @now).model_status_data.index_by { |row| row[:model] }
+    hydrogen = rows.fetch("gemini-4-hydrogen")
+    assert_equal 3, hydrogen[:attempts]
+    assert_equal 1, hydrogen[:accepted]
+    assert_equal 2, hydrogen[:failures]
+    assert_equal [["404", 1], ["Sem resposta", 1]], hydrogen[:failure_statuses].sort
+
+    flash = rows.fetch("gemini-3.1-flash-lite")
+    assert_equal 1, flash[:failures]
+    assert_equal [["503", 1]], flash[:failure_statuses]
+  end
+
   test "unknown tokens are flagged and unknown historical identities are not inferred" do
     record(user: nil, input_tokens: nil)
     report = GeminiUsageReport.new(now: @now)

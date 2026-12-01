@@ -51,6 +51,14 @@ export default class extends Controller {
       groups.get(heading).push(insight)
     }
     this.resultsTarget.replaceChildren()
+    if (data.model_label) {
+      const modelNotice = document.createElement("p")
+      modelNotice.className = "invoice-insights-model"
+      modelNotice.textContent = data.fallback ?
+        `Modelo usado: ${data.model_label} (fallback; preferência ${data.preferred_model_label} não respondeu nesta tentativa).` :
+        `Modelo usado: ${data.model_label}.`
+      this.resultsTarget.append(modelNotice)
+    }
     for (const [heading, insights] of groups) {
       const section = document.createElement("section")
       section.className = "invoice-insights-group"

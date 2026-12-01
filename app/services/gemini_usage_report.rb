@@ -56,6 +56,26 @@ class GeminiUsageReport
     keys.to_h { |key| [AiSetting::MODELS.key(key) || key, values.fetch(key, 0).to_i] }
   end
 
+  def model_status_data
+    attempts = @scope.group(:model).count
+    accepted = @scope.successful.group(:model).count
+    failures = @scope.where("http_status IS NULL OR http_status NOT BETWEEN 200 AND 299")
+      .group(:model, :http_status).count
+    (attempts.keys | AiSetting::MODELS.values).filter_map do |key|
+      count = attempts.fetch(key, 0)
+      next unless count.positive?
+
+      failed_statuses = failures.filter_map do |(model_key, status), value|
+        next unless model_key == key
+
+        [status.nil? ? "Sem resposta" : status.to_s, value]
+      end
+      { model: key, label: AiSetting::MODELS.key(key) || key, attempts: count,
+        accepted: accepted.fetch(key, 0), failures: count - accepted.fetch(key, 0),
+        failure_statuses: failed_statuses }
+    end
+  end
+
   def feature_data
     counts = @scope.successful.group(:feature).count
     (AiApiRequest::FEATURES.keys | counts.keys).filter_map do |key|
