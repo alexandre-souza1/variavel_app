@@ -90,6 +90,8 @@ class Admin::AiSettingsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_ai_setting_url(tab: "overview")
 
     assert_response :success
+    assert_select ".charts-grid .ai-report-model-status", count: 0
+    assert_select ".ai-report-model-status", count: 1
     assert_select ".ai-report-model-status__table", text: /Gemini 4 Hydrogen/
     assert_select ".ai-report-model-status__table", text: /404 × 1/
     assert_select ".ai-report-model-status__table", text: /Gemini 3.1 Flash-Lite/
