@@ -32,6 +32,7 @@ class PublicVariableContext
       },
       documents: document_context,
       fuel_consumption: fuel_consumption_context,
+      checklist_absences: checklist_absences_context,
       time_off: TimeOff::PersonalSchedule.new(person: @record).call,
       people_cycle_current_year: Date.current.year,
       people_cycle_feedbacks: PeopleCycleFeedback.for_identity(@identity).map { |feedback| { cycle: feedback.cycle, stage: feedback.stage, response: feedback.response } },
@@ -92,6 +93,13 @@ class PublicVariableContext
 
   def employee_record
     @record.is_a?(Employee) ? @record : (@record.respond_to?(:employee) ? @record.employee : nil)
+  end
+
+  def checklist_absences_context
+    employee = employee_record
+    return { available: false } unless employee
+
+    ChecklistTracking::PersonalSummary.new(employee: employee).to_h
   end
 
   def career_context

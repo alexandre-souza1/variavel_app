@@ -86,6 +86,7 @@
       <div class="az-overview-value"><%= number_to_currency(@ondemand_value, unit: "R$ ", separator: ",", delimiter: ".") %></div>
       <div class="az-overview-detail"><%= number_with_precision(@ondemand_quantity, precision: 2, strip_insignificant_zeros: true, separator: ",", delimiter: ".") %> unidades · R$ 0,10 por unidade</div>
     </div>
+    <%= render "shared/checklist_summary", summary: @checklist_summary %>
   </section>
 
   <section class="az-report-grid">

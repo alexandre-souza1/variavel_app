@@ -148,6 +148,8 @@ class ConsultasController < ApplicationController
 
   def prepare_personal_schedule!
     @personal_schedule = TimeOff::PersonalSchedule.new(person: @employee || @driver || @ajudante, month: params[:escala_mes]).call
+    checklist_employee = @employee || @driver&.employee || @ajudante&.employee
+    @checklist_summary = ChecklistTracking::PersonalSummary.new(employee: checklist_employee) if checklist_employee
   end
 
   def prepare_fuel_consumption!

@@ -140,6 +140,8 @@
       <div class="az-overview-value"><%= number_to_currency(totals[:valor_pdvs].to_f, unit: "R$ ", separator: ",", delimiter: ".") %></div>
       <div class="az-overview-detail"><%= totals[:pdvs_reais].to_i %> entrega(s)</div>
     </div>
+
+    <%= render "shared/checklist_summary", summary: @checklist_summary %>
   </section>
 
   <%= render "personal_schedule", schedule: @personal_schedule if @personal_schedule %>

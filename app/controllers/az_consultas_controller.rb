@@ -92,6 +92,8 @@ class AzConsultasController < ApplicationController
       flash.now[:alert] = 'Matrícula não encontrada'
       return render :new
     end
+    checklist_employee = person.is_a?(Employee) ? person : person.try(:employee)
+    @checklist_summary = ChecklistTracking::PersonalSummary.new(employee: checklist_employee) if checklist_employee
     @turno = role ? role.turno : person.turno
     if params[:turno].present? && params[:turno].to_i != @turno
       flash.now[:alert] = "A matrícula #{@matricula} pertence ao turno #{turno_label_for(@turno)} neste período."

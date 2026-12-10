@@ -1,0 +1,14 @@
+<% if summary&.available? %>
+  <% severity = case summary.total
+     when 0..2 then "good"
+     when 3..4 then "watch"
+     when 5..6 then "warning"
+     when 7..8 then "high"
+     else "critical"
+     end %>
+  <div class="az-overview-card az-checklist-summary az-checklist-summary--<%= severity %>">
+    <div class="az-overview-label"><i class="bi bi-clipboard2-x"></i> Faltas de checklist</div>
+    <div class="az-overview-value"><%= summary.total %></div>
+    <div class="az-overview-detail">No ano de <%= summary.year %></div>
+  </div>
+<% end %>

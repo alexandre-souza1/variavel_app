@@ -321,6 +321,15 @@ html[data-bs-theme="dark"] {
 }
 
 .az-operator-report-page.consultas-report-page {
+  .az-report-overview {
+    grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr));
+  }
+
+  .az-report-overview .az-overview-card {
+    min-height: 112px;
+    padding: .85rem .95rem;
+  }
+
   .az-report-header-content {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 690px;
@@ -510,6 +519,14 @@ html[data-bs-theme="dark"] {
     .az-report-back-link { align-self: flex-start; }
   }
 
+  @media (max-width: 1050px) {
+    .az-report-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 560px) {
+    .az-report-overview { grid-template-columns: 1fr; }
+  }
+
   @media (max-width: 560px) {
     .consultas-report-toolbar .az-period-filter {
       .az-period-field { min-width: calc(50% - .25rem); }
@@ -570,4 +587,30 @@ html[data-bs-theme="dark"] {
     .consumption-tab__hide { display: inline; }
     .bi-chevron-down { display: inline-block; transform: rotate(180deg); }
   }
+}
+
+.az-operator-report-page .az-overview-card.az-checklist-summary,
+.az-helper-report-page .az-overview-card.az-checklist-summary {
+  border-color: var(--checklist-border);
+  background: linear-gradient(125deg, var(--checklist-gradient) 0%, var(--checklist-surface, var(--app-surface, var(--bs-body-bg))) 82%);
+
+  .az-overview-value,
+  .az-overview-label i { color: var(--checklist-tone); }
+
+  &--good { --checklist-tone: #146c43; --checklist-border: rgba(25, 135, 84, .5); --checklist-gradient: rgba(25, 135, 84, .2); }
+  &--watch { --checklist-tone: #856404; --checklist-border: rgba(192, 155, 0, .55); --checklist-gradient: rgba(255, 193, 7, .24); }
+  &--warning { --checklist-tone: #9a5700; --checklist-border: rgba(217, 119, 6, .55); --checklist-gradient: rgba(245, 158, 11, .22); }
+  &--high { --checklist-tone: #a63812; --checklist-border: rgba(220, 90, 35, .55); --checklist-gradient: rgba(234, 88, 12, .2); }
+  &--critical { --checklist-tone: #b02a37; --checklist-border: rgba(220, 53, 69, .6); --checklist-gradient: rgba(220, 53, 69, .2); }
+}
+
+html[data-bs-theme="dark"] .az-operator-report-page .az-overview-card.az-checklist-summary,
+html[data-bs-theme="dark"] .az-helper-report-page .az-overview-card.az-checklist-summary {
+  --checklist-surface: var(--app-dark-surface, var(--bs-body-bg));
+
+  &--good { --checklist-tone: #75d6a2; }
+  &--watch { --checklist-tone: #f1d36a; }
+  &--warning { --checklist-tone: #ffc36b; }
+  &--high { --checklist-tone: #ff9f78; }
+  &--critical { --checklist-tone: #ff7b84; }
 }

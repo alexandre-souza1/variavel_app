@@ -98,6 +98,7 @@
       <div class="az-overview-detail"><%= @suprimento_daily_values.size %> dia(s) com meta atingida · R$ 4,00 por dia · turno A</div>
     </div>
     <% end %>
+    <%= render "shared/checklist_summary", summary: @checklist_summary %>
   </section>
 
   <section class="az-report-grid">
