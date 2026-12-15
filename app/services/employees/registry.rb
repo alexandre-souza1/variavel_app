@@ -4,7 +4,7 @@ module Employees
   class Registry
     MODELS = [Driver, Ajudante, Operator, AzAjudante].freeze
     IDENTITY_FIELDS = %w[nome matricula cpf data_nascimento active retired_at].freeze
-    AUDITED_FIELDS = (IDENTITY_FIELDS + %w[registered_on]).freeze
+    AUDITED_FIELDS = (IDENTITY_FIELDS + %w[registered_on historical_only]).freeze
 
     def self.create!(attributes:, role:, user:)
       Employee.transaction do
@@ -71,6 +71,18 @@ module Employees
       person.with_lock do
         person.update!(active: false, retired_at: date)
         person.employee_career_events.create!(user: user, details: { action: 'retire', date: date, reason: reason }) if user
+      end
+      person
+    end
+
+    def self.reactivate!(person, user:, reason: 'Reativação pelo RH')
+      person.with_lock do
+        before = person.attributes.slice(*AUDITED_FIELDS)
+        person.update!(active: true, retired_at: nil, historical_only: false)
+        person.employee_career_events.create!(user: user, details: {
+          action: 'reactivate', before: before,
+          after: person.attributes.slice(*AUDITED_FIELDS), reason: reason
+        }) if user
       end
       person
     end

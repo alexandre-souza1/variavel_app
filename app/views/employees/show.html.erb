@@ -9,11 +9,11 @@
         <%= link_to "Editar dados", edit_employee_path(@employee, employee_navigation), class: "btn btn-outline-primary" %>
       <% end %>
       <% if current_user.can_manage_employee_status?(@employee) %>
-        <% unless @employee.historical_only? %>
+        <% if @employee.active? || @employee.reactivatable? %>
           <%= button_to(@employee.active? ? "Inativar" : "Reativar", @employee.active? ? retire_employee_path(@employee, employee_navigation) : reactivate_employee_path(@employee, employee_navigation), method: :patch, class: "btn btn-outline-secondary", data: { turbo_confirm: "Confirmar a alteração de situação deste colaborador?" }) %>
         <% end %>
       <% end %>
-      <% unless @employee.historical_only? %>
+      <% unless @employee.historical_only? && !@employee.reactivatable? %>
         <%= link_to consulta_path(matricula: @employee.matricula, categoria: 'colaborador', employee_sector: current_role&.sector), class: 'btn btn-primary' do %><i class="bi bi-bar-chart" aria-hidden="true"></i> Consultar variável<% end %>
       <% end %>
     </div>

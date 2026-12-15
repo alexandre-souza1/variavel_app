@@ -90,11 +90,10 @@ class EmployeesController < ApplicationController
 
   def reactivate
     return head :forbidden unless current_user.can_manage_employee_status?(@employee)
-    if @employee.historical_only?
-      return redirect_to employee_destination(@employee), alert: 'Este é um cadastro histórico de ex-colaborador e deve permanecer inativo.'
+    unless @employee.reactivatable?
+      return redirect_to employee_destination(@employee), alert: 'Para reativar, informe matrícula, vigência atual e código Promax (DU) ou turno (AZ).'
     end
-    Employees::Registry.update!(@employee, attributes: { active: true, retired_at: nil }, user: current_user,
-      reason: params[:reason].presence || 'Reativação pelo RH')
+    Employees::Registry.reactivate!(@employee, user: current_user, reason: params[:reason].presence || 'Reativação pelo RH')
     redirect_to employee_destination(@employee), notice: 'Colaborador reativado.'
   end
 

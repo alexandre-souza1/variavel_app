@@ -93,6 +93,25 @@ class ChecklistHistoricalEmployeesControllerTest < ActionDispatch::IntegrationTe
     assert_not person.reload.active?
   end
 
+  test 'a rehired historical employee with a current operational profile can be reactivated' do
+    person = Employee.create!(nome: 'Recontratado DU', matricula: 'REHIRE-DU', historical_only: true,
+      active: false, registered_on: Date.current - 1.day)
+    person.employee_roles.create!(sector: 'du', cargo: 'ajudante', promax: '205', starts_on: Date.current,
+      legacy: true, reason: 'Recontratação DU')
+
+    get employee_path(person)
+    assert_response :success
+    assert_select "form[action=?]", reactivate_employee_path(person), count: 1
+
+    patch reactivate_employee_path(person)
+
+    assert_redirected_to employee_path(person)
+    assert person.reload.active?
+    assert_not person.historical_only?
+    assert_equal 'reactivate', person.employee_career_events.order(:id).last.details['action']
+    assert Ajudante.exists?(employee_id: person.id, active: true)
+  end
+
   test 'invalid and duplicate historical registrations preserve input without orphan records' do
     post checklist_historical_employees_path, params: @filters.merge(historical_employee: @attributes.merge(ends_on: '2026-02-30'))
     assert_response :unprocessable_entity

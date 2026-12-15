@@ -61,6 +61,14 @@ class Employee < ApplicationRecord
     awaiting_function_start?(date: date) ? 'Em integração' : 'Ativo'
   end
 
+  def reactivatable?(date: Date.current)
+    return true unless historical_only?
+    return false if matricula.blank?
+
+    role = role_on(date)
+    role && (role.du? ? role.promax.present? : role.turno.present?)
+  end
+
   def eligible_for?(feature, date: Date.current)
     return false unless active?
     role = role_on(date)
