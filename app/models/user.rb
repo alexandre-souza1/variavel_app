@@ -108,6 +108,13 @@ class User < ApplicationRecord
     !mechanical? && (admin? || supervisor? || sector_hr?)
   end
 
+  def can_manage_employee_status?(employee)
+    return false if mechanical?
+    return true if can_manage_employees?
+    sector_warehouse? && employee.employee_roles.where(sector: 'az').exists? &&
+      !employee.employee_roles.where.not(sector: 'az').exists?
+  end
+
   def employee_sectors
     return %w[du az] if admin?
     return ['du'] if sector_du?

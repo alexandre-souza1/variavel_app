@@ -2,7 +2,7 @@ class EmployeesController < ApplicationController
   before_action :authenticate_user!
   before_action :require_access!
   before_action :set_sector_context
-  before_action :require_hr!, except: %i[index show assign_group revise_membership]
+  before_action :require_hr!, except: %i[index show assign_group revise_membership retire reactivate]
   before_action :set_employee, only: %i[show edit update retire reactivate change_role close_period recalculate_closing link_record revise_role delete_role revise_closing assign_group revise_membership]
   before_action :require_role_sector!, only: %i[create change_role revise_role close_period]
 
@@ -83,11 +83,13 @@ class EmployeesController < ApplicationController
   end
 
   def retire
+    return head :forbidden unless current_user.can_manage_employee_status?(@employee)
     @employee.retire!(user: current_user, reason: params[:reason].presence || 'Inativação pelo RH')
     redirect_to employee_destination(@employee), notice: 'Colaborador inativado. O histórico foi preservado.'
   end
 
   def reactivate
+    return head :forbidden unless current_user.can_manage_employee_status?(@employee)
     if @employee.historical_only?
       return redirect_to employee_destination(@employee), alert: 'Este é um cadastro histórico de ex-colaborador e deve permanecer inativo.'
     end

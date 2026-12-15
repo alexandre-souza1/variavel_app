@@ -7,6 +7,8 @@
     <div class="app-page-actions">
       <% if current_user.can_manage_employees? %>
         <%= link_to "Editar dados", edit_employee_path(@employee, employee_navigation), class: "btn btn-outline-primary" %>
+      <% end %>
+      <% if current_user.can_manage_employee_status?(@employee) %>
         <% unless @employee.historical_only? %>
           <%= button_to(@employee.active? ? "Inativar" : "Reativar", @employee.active? ? retire_employee_path(@employee, employee_navigation) : reactivate_employee_path(@employee, employee_navigation), method: :patch, class: "btn btn-outline-secondary", data: { turbo_confirm: "Confirmar a alteração de situação deste colaborador?" }) %>
         <% end %>
