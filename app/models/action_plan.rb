@@ -30,20 +30,13 @@ class ActionPlan < ApplicationRecord
   has_many :meeting_minutes, dependent: :destroy
   has_many :hidden_action_plans, dependent: :destroy
 
+  attr_accessor :bucket_source
+
   validates :name, presence: true
 
   before_validation :inherit_user_sector, on: :create
 
-  after_create :create_default_buckets
-
-  def create_default_buckets
-    ["A Fazer", "Em Andamento", "Concluído"].each_with_index do |name, index|
-      buckets.create!(
-        name: name,
-        position: index
-      )
-    end
-  end
+  after_create :create_initial_buckets
 
   def manageable_by?(user)
     user.present? && (user.admin? || user_id == user.id)
@@ -66,6 +59,18 @@ class ActionPlan < ApplicationRecord
   end
 
   private
+
+  def create_initial_buckets
+    names = if bucket_source
+      bucket_source.buckets.work.reorder(:position, :id).pluck(:name)
+    else
+      ["A Fazer", "Em Andamento", "Concluído"]
+    end
+
+    names.each_with_index do |name, position|
+      buckets.create!(name: name, position: position)
+    end
+  end
 
   def inherit_user_sector
     self.sector ||= user&.sector

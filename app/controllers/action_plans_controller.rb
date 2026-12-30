@@ -3,6 +3,7 @@ class ActionPlansController < ApplicationController
   before_action :set_action_plan, only: [:show, :assign_open_tasks, :export_excel]
   before_action :require_admin!, only: :assign_open_tasks
   before_action :set_owned_action_plan, only: [:edit, :update, :destroy, :archive, :unarchive]
+  before_action :load_bucket_sources, only: [:new, :create]
 
   def archive
     @action_plan.archive!
@@ -228,12 +229,18 @@ class ActionPlansController < ApplicationController
   end
 
   def create
-    @action_plan = current_user.action_plans.build(action_plan_params)
+    attributes = action_plan_params(:bucket_source_id)
+    source_id = attributes.delete(:bucket_source_id)
+    @action_plan = current_user.action_plans.build(attributes)
+    @action_plan.bucket_source = @bucket_sources.find_by(id: source_id) if source_id.present?
 
-    if @action_plan.save
+    if source_id.present? && @action_plan.bucket_source.nil?
+      @action_plan.errors.add(:base, "O plano de origem não está disponível.")
+      render :new, status: :unprocessable_entity
+    elsif @action_plan.save
       redirect_to @action_plan, notice: "Plano criado com sucesso"
     else
-      render :new
+      render :new, status: :unprocessable_entity
     end
   end
 
@@ -319,8 +326,12 @@ class ActionPlansController < ApplicationController
     ActionPlan.visible_to(current_user)
   end
 
-  def action_plan_params
-    permitted = [:name, :description, :public]
+  def load_bucket_sources
+    @bucket_sources = accessible_action_plans.order(:name, :id)
+  end
+
+  def action_plan_params(*extra_attributes)
+    permitted = [:name, :description, :public, *extra_attributes]
     permitted << :sector if current_user.admin?
 
     params.require(:action_plan).permit(permitted)

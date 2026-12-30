@@ -181,17 +181,67 @@ class ActionPlansControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select 'form[action=?]', action_plans_path
+    assert_select "a[href=?]", new_task_import_path
     assert_select "#meeting-recorder-widget", count: 0
   end
 
-  test "invalid creation renders the form without the meeting recorder" do
+  test "invalid creation keeps the selected plan and renders the form without the meeting recorder" do
+    source = action_plans(:one)
+
     assert_no_difference("ActionPlan.count") do
-      post action_plans_url, params: { action_plan: { name: "" } }
+      post action_plans_url, params: { action_plan: { name: "", bucket_source_id: source.id } }
     end
 
-    assert_response :success
+    assert_response :unprocessable_entity
     assert_select 'form[action=?]', action_plans_path
+    assert_select "select[name='action_plan[bucket_source_id]'] option[selected][value=?]", source.id.to_s
     assert_select "#meeting-recorder-widget", count: 0
+  end
+
+  test "creates a plan with empty buckets in the same order as a visible source plan" do
+    users(:one).update!(role: :user)
+    source = users(:two).action_plans.create!(name: "Plano de origem", public: true, archived_at: Time.current)
+    source.buckets.destroy_all
+    source.buckets.create!(name: "Revisão", position: 6)
+    first_bucket = source.buckets.create!(name: "Triagem", position: 2)
+    source.buckets.create!(name: "Acompanhamento")
+    task = first_bucket.tasks.create!(title: "Pendência do plano de origem", creator: users(:two))
+
+    get new_action_plan_url
+    assert_response :success
+    assert_select "select[name='action_plan[bucket_source_id]'] option[value=?]", source.id.to_s, text: source.name
+
+    assert_no_difference("Task.count") do
+      post action_plans_url, params: { action_plan: { name: "Plano novo", bucket_source_id: source.id } }
+    end
+
+    plan = users(:one).action_plans.find_by!(name: "Plano novo")
+    assert_redirected_to action_plan_path(plan)
+    assert_equal ["Triagem", "Revisão", "Acompanhamento"], plan.buckets.pluck(:name)
+    assert_equal first_bucket.id, task.reload.bucket_id
+  end
+
+  test "rejects a source plan the user cannot access" do
+    users(:one).update!(role: :user, sector: :fleet)
+    source = users(:two).action_plans.create!(name: "Origem privada", sector: :du, public: false)
+
+    get new_action_plan_url
+    assert_select "select[name='action_plan[bucket_source_id]'] option[value=?]", source.id.to_s, count: 0
+
+    assert_no_difference("ActionPlan.count") do
+      post action_plans_url, params: { action_plan: { name: "Plano novo", bucket_source_id: source.id } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".alert", text: "O plano de origem não está disponível."
+  end
+
+  test "creates the default buckets when no source plan is selected" do
+    post action_plans_url, params: { action_plan: { name: "Plano padrão", bucket_source_id: "" } }
+
+    plan = users(:one).action_plans.find_by!(name: "Plano padrão")
+    assert_redirected_to action_plan_path(plan)
+    assert_equal ["A Fazer", "Em Andamento", "Concluído"], plan.buckets.pluck(:name)
   end
 
   test "saved plans still display the meeting recorder" do

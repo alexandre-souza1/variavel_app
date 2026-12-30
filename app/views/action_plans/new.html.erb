@@ -19,6 +19,12 @@
     <div class="card-body">
     <%= form_with model: @action_plan, class: "action-plan-form" do |f| %>
 
+      <% if @action_plan.errors.any? %>
+        <div class="alert alert-danger" role="alert">
+          <%= @action_plan.errors.full_messages.to_sentence %>
+        </div>
+      <% end %>
+
         <!-- Nome -->
       <div class="mb-3 action-plan-form-field">
         <%= f.label :name, class: "form-label" do %>
@@ -39,6 +45,16 @@
                 rows: 4,
                 placeholder: "Descreva os objetivos e ações..." %>
         </div>
+
+      <div class="mb-3 action-plan-form-field">
+        <%= f.label :bucket_source_id, class: "form-label" do %>
+          <i class="bi bi-copy me-1"></i> Copiar buckets de outro plano
+        <% end %>
+        <%= f.collection_select :bucket_source_id, @bucket_sources, :id, :name,
+              { include_blank: "Usar buckets padrão", selected: @action_plan.bucket_source&.id },
+              { class: "form-select", aria: { describedby: "bucket-source-help" } } %>
+        <div class="form-text" id="bucket-source-help">Copia os nomes e a ordem dos buckets, sem as tarefas.</div>
+      </div>
 
         <% if current_user.admin? %>
           <!-- Setor -->
