@@ -55,6 +55,18 @@ class RoutineIndicator < ApplicationRecord
 
   scope :active, -> { where(active: true) }
 
+  def copy_to!(category, position:)
+    settings = attributes.slice("name", "description", "calculation_type", "value_type",
+                                "goal_direction", "response_frequency", "required", "active")
+    copy = category.routine_indicators.create!(settings.merge(source_indicator: self, position: position))
+    routine_indicator_targets.each do |target|
+      # Preserve persisted goals in formats accepted by older versions.
+      goal = copy.routine_indicator_targets.new(target.attributes.slice("goal", "starts_at", "ends_at"))
+      goal.save!(validate: false)
+    end
+    copy
+  end
+
   def reference_dates_between(
     period_start,
     period_end,

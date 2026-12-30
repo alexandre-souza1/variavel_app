@@ -244,6 +244,20 @@ class ActionPlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal ["A Fazer", "Em Andamento", "Concluído"], plan.buckets.pluck(:name)
   end
 
+  test "bucket copies prefer Kanban names over numbered legacy GEROT pairs and preserve distinct buckets" do
+    source = users(:one).action_plans.create!(name: "Plano com importação antiga")
+    source.buckets.destroy_all
+    names = ["1.1 - Politica de Ativos", "1.1\tPolítica dos Ativos", "1.2\tDocumentos / Autorizações",
+             "1.2 - Documentos e Autorizações", "3.2 Orçamento", "3.2 - Orçamento",
+             "1.10 - Outro", "Projetos", "Projetos", "4.1 - Frota", "4.1 - Segurança"]
+    names.each_with_index { |name, index| source.buckets.create!(name: name, position: index) }
+
+    post action_plans_url, params: { action_plan: { name: "Nova estrutura", bucket_source_id: source.id } }
+    plan = users(:one).action_plans.find_by!(name: "Nova estrutura")
+    assert_equal names.values_at(0, 3, 5, 6, 7, 8, 9, 10), plan.buckets.pluck(:name)
+    assert_equal names, source.buckets.pluck(:name)
+  end
+
   test "saved plans still display the meeting recorder" do
     action_plan = users(:one).action_plans.create!(name: "Plano de melhoria")
 

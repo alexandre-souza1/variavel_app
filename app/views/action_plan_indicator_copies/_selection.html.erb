@@ -1,0 +1,44 @@
+<h3 class="plan-gerot-adaptation__title"><%= @source.name %></h3>
+<p class="text-body-secondary small">
+  A cópia inclui configurações e metas com as datas originais. Preenchimentos, responsáveis e etiquetas ficam no plano de origem.
+  Na mesma categoria, indicadores com o mesmo nome ou já copiados serão ignorados.
+</p>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+  <label class="d-flex gap-2 align-items-center">
+    <input type="checkbox" class="form-check-input mt-0" data-indicator-copy-target="all" data-action="indicator-copy#toggleAll">
+    Selecionar todos
+  </label>
+  <% unless local_assigns[:embedded] %>
+    <span class="small text-body-secondary" role="status" data-indicator-copy-target="count"></span>
+  <% end %>
+</div>
+<div class="plan-gerot-adaptation__categories">
+  <% @categories.each do |category| %>
+    <div class="plan-gerot-adaptation__category" data-indicator-copy-target="category">
+      <div class="plan-gerot-adaptation__source">
+        <strong><i class="bi bi-folder2-open me-1" aria-hidden="true"></i><%= category.name %></strong>
+        <% category.routine_indicators.each do |indicator| %>
+          <label class="d-flex align-items-start gap-2 py-1">
+            <%= check_box_tag "indicator_ids[]", indicator.id, @selected_ids.nil? || @selected_ids.include?(indicator.id.to_s),
+                  id: "indicator_#{indicator.id}", class: "form-check-input flex-shrink-0",
+                  data: { indicator_copy_target: "indicator" } %>
+            <span class="fs-6 text-body">
+              <%= indicator.name %>
+              <span class="d-block">
+                <%= [indicator.value_type_label, indicator.calculation_type_label,
+                     RoutineIndicator::RESPONSE_FREQUENCY_LABELS[indicator.response_frequency],
+                     ("Inativo" unless indicator.active?)].compact.join(" · ") %>
+              </span>
+            </span>
+          </label>
+        <% end %>
+      </div>
+      <i class="bi bi-arrow-right plan-gerot-adaptation__arrow" aria-hidden="true"></i>
+      <div class="plan-gerot-adaptation__destination">
+        <%= label_tag "destination_#{category.id}", "Categoria de destino", class: "form-label" %>
+        <%= select_tag "destination_ids[#{category.id}]", options_for_select(@destination_options, @destination_ids[category.id.to_s]),
+              id: "destination_#{category.id}", include_blank: "Escolha uma categoria", class: "form-select" %>
+      </div>
+    </div>
+  <% end %>
+</div>

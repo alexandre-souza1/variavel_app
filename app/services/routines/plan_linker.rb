@@ -34,15 +34,7 @@ module Routines
           destination = template.routine_categories.find_by!(bucket: destinations.fetch(category.id))
           category.routine_indicators.each do |indicator|
             adapted = destination.routine_indicators.find_by(source_indicator_id: indicator.id)
-            unless adapted
-              attributes = indicator.attributes.slice("name", "description", "calculation_type", "value_type", "goal_direction", "response_frequency", "required", "active")
-              adapted = destination.routine_indicators.create!(attributes.merge(source_indicator: indicator, position: destination.routine_indicators.count))
-              indicator.routine_indicator_targets.each do |target|
-                # Preserve persisted legacy goals, including formats accepted by older versions.
-                copy = adapted.routine_indicator_targets.new(target.attributes.slice("goal", "starts_at", "ends_at"))
-                copy.save!(validate: false)
-              end
-            end
+            adapted ||= indicator.copy_to!(destination, position: destination.routine_indicators.count)
             adapted_ids[indicator.id] = adapted.id
           end
         end

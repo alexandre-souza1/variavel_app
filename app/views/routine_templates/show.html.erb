@@ -44,6 +44,11 @@
   <% if @action_plan %>
     <div class="plan-gerot-context">
       <div><i class="bi bi-diagram-3"></i><span>Modelo único do plano <strong><%= @action_plan.name %></strong></span></div>
+      <% if @can_manage_template %>
+        <%= link_to new_action_plan_gerot_template_indicator_copy_path(@action_plan), class: "btn btn-outline-primary" do %>
+          <i class="bi bi-copy me-1" aria-hidden="true"></i> Copiar indicadores
+        <% end %>
+      <% end %>
       <p>As categorias correspondem aos buckets. Criar, renomear ou reordenar um bucket atualiza este modelo; os indicadores e as metas são configurados aqui.</p>
     </div>
   <% end %>

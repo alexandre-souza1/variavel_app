@@ -1,0 +1,37 @@
+<div class="mb-4 plan-gerot-adaptation" data-controller="indicator-copy">
+  <%= label_tag :source_id, "Importar indicadores de outro modelo (opcional)", class: "form-label fw-semibold" %>
+  <%= select_tag :source_id, grouped_options_for_select(@source_options, @source&.id),
+        include_blank: "Criar sem importar indicadores", class: "form-select",
+        data: { action: "change->indicator-copy#preview", preview_url: new_action_plan_gerot_template_path(plan) } %>
+  <%= turbo_frame_tag "indicator-import", data: { indicator_copy_target: "frame" } do %>
+    <% if @source %>
+      <% if @duplicate_buckets.any? %>
+        <div class="alert alert-warning mt-3 mb-2">
+          <strong>O plano tem buckets repetidos.</strong>
+          <details class="my-2">
+            <summary>Conferir <%= pluralize(@duplicate_buckets.size, "par", "pares") %></summary>
+            <ul class="mt-2 mb-0 small">
+              <% @duplicate_buckets.each do |legacy, kanban| %>
+                <li>Manter <strong><%= kanban.name %></strong> e remover <%= legacy.name %></li>
+              <% end %>
+            </ul>
+          </details>
+          <label class="d-flex align-items-start gap-2">
+            <%= check_box_tag :confirmed_duplicates, @duplicate_buckets.keys.map(&:id).join(","), false,
+                  required: true, class: "form-check-input flex-shrink-0" %>
+            Remover os buckets repetidos vazios ao criar o modelo e manter os nomes do Kanban.
+          </label>
+        </div>
+      <% end %>
+      <details class="mt-3" data-indicator-copy-target="review" data-action="change->indicator-copy#refresh"
+               <%= "open" if @destination_ids.values.any?(&:blank?) || @selected_ids %>>
+        <summary class="fw-semibold mb-2">
+          <span>Revisar indicadores e categorias
+            <span class="small text-body-secondary d-block" data-indicator-copy-target="count"></span>
+          </span>
+        </summary>
+        <%= render "action_plan_indicator_copies/selection", embedded: true %>
+      </details>
+    <% end %>
+  <% end %>
+</div>

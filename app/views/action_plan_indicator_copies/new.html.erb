@@ -1,0 +1,47 @@
+<section class="plan-gerots plan-gerot-adaptation routine-module-page" data-controller="indicator-copy">
+  <header class="plan-gerots__heading">
+    <div>
+      <h2>Copiar indicadores</h2>
+      <p>Plano de destino <strong><%= @action_plan.name %></strong></p>
+    </div>
+    <%= link_to "Voltar ao modelo", action_plan_gerot_template_path(@action_plan), class: "btn btn-outline-secondary" %>
+  </header>
+
+  <% if @error_message %>
+    <div class="alert alert-danger" role="alert"><%= @error_message %></div>
+  <% end %>
+
+  <% if @source_options.empty? %>
+    <div class="plan-gerots__empty">
+      <h3>Nenhum modelo disponível para cópia</h3>
+      <p>Os outros modelos que você pode acessar aparecerão aqui quando tiverem indicadores.</p>
+    </div>
+  <% elsif @template.routine_categories.empty? %>
+    <div class="plan-gerots__empty">
+      <h3>O plano ainda não tem categorias</h3>
+      <%= link_to "Adicionar buckets no Kanban", action_plan_path(@action_plan, view: "kanban"), class: "btn btn-primary" %>
+    </div>
+  <% else %>
+    <%= form_with url: new_action_plan_gerot_template_indicator_copy_path(@action_plan), method: :get, class: "plan-gerot-model-picker" do %>
+      <%= label_tag :source_id, "Plano ou modelo de origem", class: "form-label fw-semibold" %>
+      <div class="plan-gerots__link-form">
+        <%= select_tag :source_id, grouped_options_for_select(@source_options, @source&.id),
+              include_blank: "Escolha a origem", required: true, class: "form-select",
+              data: { action: "indicator-copy#changeSource" } %>
+        <%= submit_tag "Ver indicadores", class: "btn btn-primary", name: nil %>
+      </div>
+    <% end %>
+
+    <% if @source %>
+      <%= form_with url: action_plan_gerot_template_indicator_copy_path(@action_plan),
+            data: { indicator_copy_target: "review", action: "change->indicator-copy#refresh" } do %>
+        <%= hidden_field_tag :source_id, @source.id, id: nil %>
+        <%= render "action_plan_indicator_copies/selection" %>
+        <div class="plan-gerot-adaptation__actions">
+          <%= submit_tag "Copiar indicadores", class: "btn btn-primary", data: { indicator_copy_target: "submit", turbo_submits_with: "Copiando…" } %>
+          <%= link_to "Cancelar", action_plan_gerot_template_path(@action_plan), class: "btn btn-outline-secondary" %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+</section>

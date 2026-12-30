@@ -62,7 +62,8 @@ class ActionPlan < ApplicationRecord
 
   def create_initial_buckets
     names = if bucket_source
-      bucket_source.buckets.work.reorder(:position, :id).pluck(:name)
+      source = bucket_source.buckets.work.reorder(:position, :id)
+      ActionPlans::BucketStructure.new(source).canonical.map(&:name)
     else
       ["A Fazer", "Em Andamento", "Concluído"]
     end

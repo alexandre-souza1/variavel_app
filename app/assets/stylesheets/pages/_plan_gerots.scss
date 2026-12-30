@@ -104,6 +104,26 @@
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
   }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      width: .5rem;
+      height: .5rem;
+      flex-shrink: 0;
+      border-right: 2px solid;
+      border-bottom: 2px solid;
+      transform: rotate(-45deg);
+    }
+  }
+
+  details[open] > summary::before { transform: rotate(45deg); }
+  .alert .form-check-input { border-color: currentColor; }
 }
 
 .plan-gerot-task-settings {

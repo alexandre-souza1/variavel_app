@@ -30,7 +30,6 @@
           </div>
           <p>
             Cada plano tem um único modelo. As categorias seguem os nomes e a ordem dos buckets.
-            <% if creating %>Depois de criar o modelo, cadastre os indicadores.<% end %>
           </p>
         </div>
       <% end %>
@@ -49,7 +48,9 @@
                         placeholder: "Descreva o objetivo deste modelo" %>
       </div>
 
-      <% unless plan %>
+      <% if plan && creating %>
+        <%= render "action_plan_indicator_copies/import", plan: plan %>
+      <% elsif !plan %>
         <fieldset class="mb-4">
           <legend class="float-none fs-6 fw-semibold">Setor do modelo</legend>
           <div class="row g-2">

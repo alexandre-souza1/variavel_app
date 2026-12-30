@@ -1,25 +1,35 @@
 class ActionPlanRoutineTemplatesController < ApplicationController
+  include IndicatorImport
+
   before_action :authenticate_user!
   before_action :set_plan
   before_action :require_management, except: :show
+  before_action :load_indicator_source, only: [:new, :create]
 
   def new
     return redirect_to action_plan_gerot_template_path(@action_plan) if @action_plan.gerot_template
 
     @routine_template = @action_plan.build_gerot_template(name: "GEROT — #{@action_plan.name}", sector: @action_plan.sector)
+    prepare_import
     render "routine_templates/new"
   end
 
   def create
-    @routine_template = Routines::PlanTemplateBuilder.call(action_plan: @action_plan, attributes: template_params.to_h)
-    redirect_to action_plan_gerot_template_path(@action_plan), notice: "Modelo criado com uma categoria para cada bucket. Cadastre os indicadores para gerar os GEROTs."
-  rescue ActiveRecord::RecordInvalid => error
-    @routine_template = if error.record.is_a?(RoutineTemplate)
-      error.record
+    if @source
+      read_indicator_selection
+      copied = Routines::PlanTemplateImport.call(action_plan: @action_plan, attributes: template_params.to_h,
+        source: @source, indicator_ids: @selected_ids, bucket_ids: @destination_ids,
+        confirmed_duplicates: params[:confirmed_duplicates])
+      notice = helpers.pluralize(copied, "indicador importado", "indicadores importados") + " para o modelo do plano."
     else
-      @action_plan.build_gerot_template(template_params)
+      Routines::PlanTemplateBuilder.call(action_plan: @action_plan, attributes: template_params.to_h)
+      notice = "Modelo criado com uma categoria para cada bucket. Cadastre os indicadores para gerar os GEROTs."
     end
-    @routine_template.errors.add(:base, error.record.errors.full_messages.to_sentence) unless error.record == @routine_template
+    redirect_to action_plan_gerot_template_path(@action_plan), notice: notice
+  rescue ActiveRecord::RecordInvalid => error
+    @routine_template = @action_plan.build_gerot_template(template_params)
+    @routine_template.errors.add(:base, error.record.errors.full_messages.to_sentence)
+    prepare_import
     render "routine_templates/new", status: :unprocessable_entity
   end
 
@@ -48,6 +58,15 @@ class ActionPlanRoutineTemplatesController < ApplicationController
   end
 
   private
+
+  def prepare_import
+    prepare_source_options
+    return unless @source
+
+    structure = ActionPlans::BucketStructure.new(@action_plan.buckets.work.order(:id))
+    @duplicate_buckets = structure.duplicates
+    prepare_indicator_selection(structure.canonical)
+  end
 
   def set_plan
     @action_plan = ActionPlan.visible_to(current_user).find(params[:action_plan_id])

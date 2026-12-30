@@ -73,6 +73,189 @@ class PlanGerotModelsTest < ActionDispatch::IntegrationTest
     assert_equal @plan.buckets.pluck(:id).sort, model.routine_categories.pluck(:bucket_id).sort
   end
 
+  test "model creation previews by code and imports only the checked indicators into existing buckets" do
+    @category.update!(name: "1.2\tDocumentos / Autorizações")
+    @category.routine_indicators.create!(name: "Outro", position: 1)
+    bucket = @plan.buckets.first
+    bucket.update!(name: "1.2 - Documentos e Autorizações")
+    get new_action_plan_gerot_template_path(@plan, source_id: @source.id)
+    assert_response :success
+    assert_select "#source_id option[selected]", text: @source.name
+    assert_select "#indicator-import #destination_#{@category.id} option[selected][value=?]", bucket.id.to_s
+    assert_select "#indicator-import input[name='indicator_ids[]']", count: 2
+
+    selection = { routine_template: { name: "Gerado com indicadores", description: "Anual", active: "0" },
+      source_id: @source.id, indicator_ids: [@indicator.id], destination_ids: { @category.id => bucket.id } }
+    assert_no_difference("Bucket.count") do
+      2.times { post action_plan_gerot_template_path(@plan), params: selection }
+    end
+    assert_redirected_to action_plan_gerot_template_path(@plan)
+    template = @plan.reload.gerot_template
+    assert_not template.active?
+    assert_equal "Anual", template.description
+    assert_equal @plan.buckets.ids, template.routine_categories.pluck(:bucket_id)
+    copy = template.routine_categories.find_by!(bucket: bucket).routine_indicators.sole
+    assert_equal @indicator, copy.source_indicator
+    assert_equal "5", copy.routine_indicator_targets.sole.goal
+  end
+
+  test "consolidation requires confirmation and rolls back with a failed import" do
+    @category.update!(name: "1.1\tPolítica de Ativos")
+    keep = @plan.buckets.first
+    keep.update!(name: "1.1 - Politica de Controle de Ativos")
+    task = keep.tasks.create!(title: "Preservar", creator: @user)
+    legacy = @plan.buckets.create!(name: @category.name, position: 3)
+    get new_action_plan_gerot_template_path(@plan, source_id: @source.id)
+    assert_select "input[name=confirmed_duplicates][required][value=?]", legacy.id.to_s
+    assert_select "#destination_#{@category.id} option[selected][value=?]", keep.id.to_s
+    assert_select "#destination_#{@category.id} option[value=?]", legacy.id.to_s, count: 0
+
+    selection = { routine_template: { name: "Modelo consolidado" }, source_id: @source.id,
+                  indicator_ids: [@indicator.id], destination_ids: { @category.id => keep.id } }
+    assert_no_difference(["Bucket.count", "RoutineTemplate.count", "RoutineIndicator.count"]) do
+      post action_plan_gerot_template_path(@plan), params: selection
+      assert_response :unprocessable_entity
+      selection[:confirmed_duplicates] = legacy.id.to_s
+      post action_plan_gerot_template_path(@plan), params: selection.merge(destination_ids: {})
+      assert_response :unprocessable_entity
+      assert_select "input[name='routine_template[name]'][value=?]", "Modelo consolidado"
+      assert_select "#source_id option[selected]", text: @source.name
+      post action_plan_gerot_template_path(@plan), params: selection.merge(indicator_ids: [])
+      assert_response :unprocessable_entity
+    end
+
+    post action_plan_gerot_template_path(@plan), params: selection
+    assert_redirected_to action_plan_gerot_template_path(@plan)
+    assert_not Bucket.exists?(legacy.id)
+    assert_equal keep.id, task.reload.bucket_id
+    assert_equal @plan.buckets.ids, @plan.reload.gerot_template.routine_categories.pluck(:bucket_id)
+    assert_equal @indicator, keep.reload.routine_category.routine_indicators.sole.source_indicator
+  end
+
+  test "import never removes a duplicate bucket that received a task after review" do
+    keep = @plan.buckets.first
+    keep.update!(name: "1.1 - Qualidade")
+    legacy = @plan.buckets.create!(name: "1.1\tQualidade", position: 3)
+    task = legacy.tasks.create!(title: "Em andamento", creator: @user)
+    assert_no_difference(["Bucket.count", "RoutineTemplate.count", "Task.count"]) do
+      post action_plan_gerot_template_path(@plan), params: {
+        routine_template: { name: "Importação" }, source_id: @source.id, indicator_ids: [@indicator.id],
+        destination_ids: { @category.id => keep.id }, confirmed_duplicates: legacy.id.to_s
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_select "[role=alert]", text: /buckets repetidos em uso/
+    assert_equal legacy.id, task.reload.bucket_id
+  end
+
+  test "copies selected indicators and dated goals from another plan into existing categories once" do
+    @user.update!(role: :user)
+    destination = Routines::PlanTemplateBuilder.call(action_plan: @plan)
+    category = destination.routine_categories.first
+    existing = category.routine_indicators.create!(name: "Indicador local", position: 7)
+    previous = users(:two).action_plans.create!(name: "Frota 2026", public: true, archived_at: Time.current)
+    source = Routines::PlanTemplateBuilder.call(action_plan: previous)
+    origin = source.routine_categories.first
+    indicator = origin.routine_indicators.create!(name: "Disponibilidade", description: "Frota disponível",
+      position: 1, value_type: :percentage, calculation_type: :ranged, response_frequency: :weekly,
+      goal_direction: :less_or_equal, required: true, active: false)
+    indicator.labels << previous.labels.create!(name: "Frota", color: "#abcdef")
+    indicator.users << users(:two)
+    goal = indicator.routine_indicator_targets.create!(goal: "95", starts_at: Date.new(2026, 1, 1), ends_at: Date.new(2026, 12, 31))
+    origin.routine_indicators.create!(name: "Ignorar", position: 2)
+    first = origin.routine_indicators.create!(name: "Primeiro", position: 0)
+
+    get action_plan_gerot_template_path(@plan)
+    assert_select "a[href=?]", new_action_plan_gerot_template_indicator_copy_path(@plan), text: /Copiar indicadores/
+    get new_action_plan_gerot_template_indicator_copy_path(@plan, source_id: source.id)
+    assert_response :success
+    assert_select "#source_id option[selected]", text: previous.name
+    assert_select "#source_id option[value=?]", destination.id.to_s, count: 0
+    assert_select "#destination_#{origin.id} option[selected][value=?]", category.id.to_s
+    assert_select "input[name='indicator_ids[]'][checked]", count: 3
+
+    selection = { source_id: source.id, indicator_ids: [indicator.id, first.id], destination_ids: { origin.id => category.id } }
+    assert_no_difference(["Bucket.count", "RoutineCategory.count", "Routine.count", "RoutineValue.count", "Task.count"]) do
+      assert_difference("RoutineIndicator.count", 2) do
+        post action_plan_gerot_template_indicator_copy_path(@plan), params: selection
+      end
+    end
+    assert_redirected_to action_plan_gerot_template_path(@plan)
+    assert_equal [existing.name, first.name, indicator.name], category.routine_indicators.reload.map(&:name)
+    copy = category.routine_indicators.last
+    assert_equal indicator, copy.source_indicator
+    fields = %w[name description calculation_type value_type response_frequency goal_direction required active]
+    assert_equal indicator.slice(*fields), copy.slice(*fields)
+    assert_empty copy.labels
+    assert_empty copy.users
+    copied_goal = copy.routine_indicator_targets.sole
+    assert_not_equal goal.id, copied_goal.id
+    assert_equal [goal.goal, goal.starts_at, goal.ends_at], [copied_goal.goal, copied_goal.starts_at, copied_goal.ends_at]
+    copy.update!(name: "Ajustado no destino")
+    assert_no_difference(["RoutineIndicator.count", "RoutineIndicatorTarget.count"]) do
+      post action_plan_gerot_template_indicator_copy_path(@plan), params: selection
+    end
+    assert_equal "Ajustado no destino", copy.reload.name
+    assert_equal "Disponibilidade", indicator.reload.name
+  end
+
+  test "copy requires a destination for each selected category and rolls back invalid mappings" do
+    destination = Routines::PlanTemplateBuilder.call(action_plan: @plan)
+    target = destination.routine_categories.first
+    second = @source.routine_categories.create!(name: "Outra", position: 1)
+    other = second.routine_indicators.create!(name: "Segundo", position: 0)
+    path = action_plan_gerot_template_indicator_copy_path(@plan)
+    selection = { source_id: @source.id, indicator_ids: [@indicator.id, other.id], destination_ids: { @category.id => target.id } }
+    assert_no_difference(["RoutineIndicator.count", "RoutineIndicatorTarget.count"]) do
+      post path, params: selection
+      assert_response :unprocessable_entity
+      assert_select "[role=alert]", text: /Outra/
+      assert_select "#destination_#{@category.id} option[selected][value=?]", target.id.to_s
+      post path, params: selection.merge(indicator_ids: [])
+      assert_response :unprocessable_entity
+      selection[:destination_ids][second.id] = @category.id
+      post path, params: selection
+      assert_response :not_found
+    end
+    post path, params: selection.merge(indicator_ids: [@indicator.id])
+    assert_redirected_to action_plan_gerot_template_path(@plan)
+    assert_equal [@indicator.id], target.routine_indicators.pluck(:source_indicator_id)
+  end
+
+  test "copy keeps an existing indicator when a different model uses the same name in that category" do
+    template = Routines::PlanTemplateBuilder.call(action_plan: @plan)
+    destination = template.routine_categories.first
+    local = destination.routine_indicators.create!(name: "REFUGO", position: 3)
+    assert_no_difference(["RoutineIndicator.count", "RoutineIndicatorTarget.count"]) do
+      post action_plan_gerot_template_indicator_copy_path(@plan), params: {
+        source_id: @source.id, indicator_ids: [@indicator.id], destination_ids: { @category.id => destination.id }
+      }
+    end
+    assert_redirected_to action_plan_gerot_template_path(@plan)
+    assert_equal local, destination.routine_indicators.sole
+  end
+
+  test "copy rejects other users' private plans, foreign indicators, and the destination itself" do
+    @user.update!(role: :user, sector: :fleet)
+    @plan.update!(sector: :fleet)
+    @source.update!(sector: :fleet)
+    destination = Routines::PlanTemplateBuilder.call(action_plan: @plan)
+    target = destination.routine_categories.first
+    private_plan = users(:two).action_plans.create!(name: "Reservado", sector: :warehouse, public: false)
+    hidden = Routines::PlanTemplateBuilder.call(action_plan: private_plan)
+    foreign = hidden.routine_categories.first.routine_indicators.create!(name: "Restrito", position: 0)
+    get new_action_plan_gerot_template_indicator_copy_path(@plan)
+    assert_response :success
+    assert_select "#source_id option[value=?]", hidden.id.to_s, count: 0
+    assert_no_difference("RoutineIndicator.count") do
+      [hidden, destination, @source].each do |model|
+        post action_plan_gerot_template_indicator_copy_path(@plan),
+          params: { source_id: model.id, indicator_ids: [foreign.id], destination_ids: { foreign.routine_category_id => target.id } }
+        assert_response :not_found
+      end
+    end
+  end
+
   test "model categories cannot be created or edited separately from buckets" do
     model = Routines::PlanTemplateBuilder.call(action_plan: @plan)
     get action_plan_gerot_template_path(@plan)
@@ -252,6 +435,11 @@ class PlanGerotModelsTest < ActionDispatch::IntegrationTest
     get action_plan_gerot_template_path(@plan)
     assert_response :success
     assert_select ".plan-gerot-new-bucket", count: 0
+    assert_select "a[href=?]", new_action_plan_gerot_template_indicator_copy_path(@plan), count: 0
+    get new_action_plan_gerot_template_indicator_copy_path(@plan)
+    assert_response :forbidden
+    post action_plan_gerot_template_indicator_copy_path(@plan), params: { source_id: @source.id }
+    assert_response :forbidden
     get edit_action_plan_gerot_template_path(@plan)
     assert_response :forbidden
     category = model.routine_categories.first
