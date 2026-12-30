@@ -1,98 +1,79 @@
-<div class="container py-4">
-  <div class="row justify-content-center">
-    <div class="col-lg-8">
+<% plan = routine_template.action_plan %>
+<% creating = routine_template.new_record? %>
+<% cancel_path = plan ? action_plan_path(plan, view: "gerots") : routine_templates_path %>
 
-      <div class="d-flex align-items-center gap-2 mb-4">
-        <i class="bi bi-file-earmark-plus fs-2 text-primary"></i>
-        <h2 class="fw-bold mb-0">
-          <%= routine_template.new_record? ? 'Novo modelo de GEROT' : 'Editar modelo de GEROT' %>
-        </h2>
+<div class="routine-module-page routine-template-form-page">
+  <div class="routine-template-form">
+    <h1 class="h3 fw-bold d-flex align-items-center gap-2 mb-4">
+      <i class="bi <%= creating ? 'bi-file-earmark-plus' : 'bi-pencil-square' %> text-primary" aria-hidden="true"></i>
+      <%= creating ? "Novo modelo de GEROT" : "Editar modelo de GEROT" %><%= " independente" unless plan %>
+    </h1>
+
+    <%= form_with model: routine_template, url: plan ? action_plan_gerot_template_path(plan) : nil,
+                  class: "card rounded-4 shadow-sm p-3 p-md-4" do |f| %>
+      <% if routine_template.errors.any? %>
+        <div class="alert alert-danger" role="alert">
+          <strong>Não foi possível salvar o modelo.</strong>
+          <ul class="mb-0">
+            <% routine_template.errors.full_messages.each do |message| %>
+              <li><%= message %></li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <% if plan %>
+        <div class="plan-gerot-context">
+          <div>
+            <i class="bi bi-diagram-3 text-primary" aria-hidden="true"></i>
+            <span><span class="small text-body-secondary">Plano de ação</span><strong><%= plan.name %></strong></span>
+          </div>
+          <p>
+            Cada plano tem um único modelo. As categorias seguem os nomes e a ordem dos buckets.
+            <% if creating %>Depois de criar o modelo, cadastre os indicadores.<% end %>
+          </p>
+        </div>
+      <% end %>
+
+      <div class="mb-3">
+        <%= f.label :name, class: "form-label fw-semibold" do %>
+          Nome do modelo <span class="text-danger" aria-hidden="true">*</span>
+        <% end %>
+        <%= f.text_field :name, class: "form-control", required: true, autofocus: true,
+                         placeholder: "Ex. Rotina semanal de vendas" %>
       </div>
 
-      <% plan = routine_template.action_plan %>
-      <% form_url = plan ? action_plan_gerot_template_path(plan) : (routine_template.new_record? ? routine_templates_path : routine_template_path(routine_template)) %>
-      <%= form_with model: routine_template, url: form_url, method: routine_template.new_record? ? :post : :patch, class: "card shadow-sm p-4" do |f| %>
+      <div class="mb-4">
+        <%= f.label :description, "Descrição", class: "form-label fw-semibold" %>
+        <%= f.text_area :description, rows: 4, class: "form-control",
+                        placeholder: "Descreva o objetivo deste modelo" %>
+      </div>
 
-        <% if routine_template.errors.any? %>
-          <div class="alert alert-danger">
-            <h5><%= pluralize(routine_template.errors.count, "erro") %> impediu o salvamento:</h5>
-            <ul class="mb-0">
-              <% routine_template.errors.full_messages.each do |msg| %>
-                <li><%= msg %></li>
-              <% end %>
-            </ul>
-          </div>
-        <% end %>
-
-        <div class="mb-3">
-          <%= f.label :name, class: "form-label fw-semibold" do %>
-            <i class="bi bi-tag me-1"></i> Nome <span class="text-danger">*</span>
-          <% end %>
-          <%= f.text_field :name,
-                           class: "form-control form-control-lg",
-                           placeholder: "Ex: Rotina de Vendas Semanal",
-                           autofocus: true %>
-          <small class="text-muted">Escolha um nome descritivo para o template.</small>
-        </div>
-
-        <div class="mb-3">
-          <%= f.label :description, class: "form-label fw-semibold" do %>
-            <i class="bi bi-card-text me-1"></i> Descrição
-          <% end %>
-          <%= f.text_area :description,
-                          rows: 4,
-                          class: "form-control",
-                          placeholder: "Descreva o propósito e uso deste template..." %>
-        </div>
-
-        <% if plan %>
-          <div class="plan-gerot-context">
-            <div><i class="bi bi-diagram-3"></i><span>Plano de ação <strong><%= plan.name %></strong></span></div>
-            <p>Este é o único modelo do plano. Cada bucket será uma categoria, com o mesmo nome e a mesma posição. Cadastre os indicadores após criar o modelo.</p>
-          </div>
-        <% else %>
-        <div class="mb-4">
-          <%= f.label :sector, class: "form-label fw-semibold" do %>
-            <i class="bi bi-diagram-3 me-1"></i> Setor do template
-          <% end %>
-
-          <div class="row g-3">
+      <% unless plan %>
+        <fieldset class="mb-4">
+          <legend class="float-none fs-6 fw-semibold">Setor do modelo</legend>
+          <div class="row g-2">
             <% User::USER_SECTORS.each do |label, value| %>
-              <% selected = routine_template.sector == value.to_s %>
               <div class="col-md-6 col-xl-4">
-                <label class="d-block w-100">
-                  <%= f.radio_button :sector, value, checked: selected, class: "btn-check" %>
-                  <span class="d-flex align-items-center justify-content-between w-100 px-3 py-2 border rounded-3 bg-body <%= selected ? 'border-primary shadow-sm' : 'border-secondary-subtle' %>">
-                    <span class="fw-medium"><%= label %></span>
-                    <i class="bi <%= selected ? 'bi-record-circle-fill text-primary' : 'bi-circle text-secondary' %>"></i>
-                  </span>
-                </label>
+                <%= f.radio_button :sector, value, class: "btn-check" %>
+                <%= f.label :sector, label, value: value, class: "btn btn-outline-primary w-100" %>
               </div>
             <% end %>
           </div>
-
-          <small class="text-muted d-block mt-2">Usuários do setor selecionado enxergam este template e suas rotinas.</small>
-        </div>
-        <% end %>
-
-        <div class="form-check form-switch mb-4">
-          <%= f.check_box :active,
-                          class: "form-check-input",
-                          role: "switch" %>
-          <%= f.label :active,
-                      class: "form-check-label fw-semibold" do %>
-            <i class="bi bi-check-circle me-1"></i> Ativo
-          <% end %>
-          <small class="d-block text-muted">Templates inativos não aparecem na lista de geração.</small>
-        </div>
-
-        <div class="d-flex gap-2">
-          <%= f.submit class: "btn btn-primary btn-lg px-4" %>
-          <%= link_to "Cancelar", plan ? action_plan_path(plan, view: "gerots") : routine_templates_path, class: "btn btn-outline-secondary btn-lg" %>
-        </div>
-
+          <p class="form-text mb-0">As pessoas do setor escolhido podem ver este modelo e seus GEROTs.</p>
+        </fieldset>
       <% end %>
 
-    </div>
+      <div class="form-check form-switch mb-4">
+        <%= f.check_box :active, class: "form-check-input", role: "switch", aria: { describedby: "active-help" } %>
+        <%= f.label :active, "Modelo ativo", class: "form-check-label fw-semibold" %>
+        <div class="form-text mt-0" id="active-help">Apenas modelos ativos ficam disponíveis para gerar GEROTs.</div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 border-top pt-3">
+        <%= link_to "Cancelar", cancel_path, class: "btn btn-outline-secondary" %>
+        <%= f.submit creating ? "Criar modelo" : "Salvar alterações", class: "btn btn-primary" %>
+      </div>
+    <% end %>
   </div>
 </div>

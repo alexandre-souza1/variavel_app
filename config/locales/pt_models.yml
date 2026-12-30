@@ -9,6 +9,10 @@ pt:
       greater_than_or_equal_to: "deve ser maior ou igual a %{count}"
   activerecord:
     attributes:
+      routine_template:
+        name: "Nome"
+        sector: "Setor"
+        action_plan_id: "Plano de ação"
       employee:
         registered_on: "Data de registro na carteira"
       employee_role:
@@ -36,6 +40,12 @@ pt:
       messages:
         record_invalid: "Não foi possível salvar: %{errors}"
       models:
+        routine_template:
+          attributes:
+            name:
+              taken: "já está em uso. Escolha outro nome para o modelo."
+            action_plan_id:
+              taken: "já possui um modelo de GEROT."
         invoice:
           attributes:
             invoice_numbers:

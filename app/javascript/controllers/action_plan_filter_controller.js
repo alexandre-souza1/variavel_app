@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["query", "item", "group", "empty"]
+  static targets = ["query", "item", "group", "empty", "hint", "emptyList"]
 
   connect() {
     this.filter()
@@ -9,7 +9,7 @@ export default class extends Controller {
 
   filter() {
     const query = this.normalize(this.queryTarget.value)
-    let visibleCount = 0
+    let hasResults = false
 
     this.itemTargets.forEach((item) => {
       const matches = this.normalize(item.dataset.searchText || "").includes(query)
@@ -17,23 +17,22 @@ export default class extends Controller {
       item.classList.toggle("filter-hidden", !matches)
 
       if (matches && !item.classList.contains("d-none")) {
-        visibleCount += 1
+        hasResults = true
       }
     })
 
     this.groupTargets.forEach((group) => {
-      const hasVisibleItem = this.itemTargets.some((item) => {
-        return group.contains(item) &&
-          !item.classList.contains("filter-hidden") &&
-          !item.classList.contains("d-none")
-      })
-
-      group.classList.toggle("filter-hidden", query.length > 0 && !hasVisibleItem)
+      const title = group.querySelector(".action-plan-kanban-card__title")
+      const matches = !query || this.normalize(title.textContent).includes(query) ||
+        group.querySelector(".task-card:not(.filter-hidden):not(.d-none)") !== null
+      group.classList.toggle("filter-hidden", !matches)
+      if (matches) hasResults = true
     })
 
-    if (this.hasEmptyTarget) {
-      this.emptyTarget.classList.toggle("d-none", visibleCount > 0)
-    }
+    const noMatches = query.length > 0 && !hasResults
+    this.emptyTarget.classList.toggle("d-none", !noMatches)
+    if (this.hasHintTarget) this.hintTarget.classList.toggle("d-none", noMatches)
+    if (this.hasEmptyListTarget) this.emptyListTarget.classList.toggle("d-none", query.length > 0 || hasResults)
   }
 
   normalize(value) {

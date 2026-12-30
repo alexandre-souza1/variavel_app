@@ -7,6 +7,12 @@ export default class extends Controller {
   static values = { bucketId: Number }
 
   connect() {
+    const bucketId = this.element.closest(".kanban-column")?.dataset.bucketId
+    if (bucketId) {
+      this.countObserver = new MutationObserver(() => updateOpenTaskCount(bucketId))
+      this.countObserver.observe(this.element, { childList: true })
+    }
+
     console.log("[sortable] conectado", {
       element: this.element,
       source: this.element.dataset.sortableSource || "kanban"
@@ -39,6 +45,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.countObserver?.disconnect()
     this.sortable?.destroy()
   }
 

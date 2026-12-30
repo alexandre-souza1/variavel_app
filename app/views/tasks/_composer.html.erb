@@ -1,5 +1,6 @@
 <% composer_id = "task-composer-#{bucket.id}" %>
 <div class="task-composer" data-controller="new-task"
+     data-new-task-plan-id-value="<%= action_plan&.id %>"
      data-action="new-task:opened@window->new-task#otherOpened click@window->new-task#outside keydown.esc->new-task#escape">
   <button type="button" class="action-plan-kanban-add-task" aria-expanded="false"
           aria-controls="<%= composer_id %>" data-new-task-target="button" data-action="new-task#toggle">
@@ -85,24 +86,34 @@
           </div>
         </div>
         <% unless bucket.inbox? %>
+        <% can_create_label = action_plan.manageable_by?(current_user) %>
         <div id="<%= composer_id %>-labels" class="task-composer__panel task-composer__people-popover"
              popover="manual" role="dialog" aria-label="Selecionar etiquetas"
-             data-new-task-target="panel" data-panel="labels" hidden>
+             data-new-task-target="panel" data-panel="labels"
+             data-action="task-label:created@window->new-task#addLabel" hidden>
           <label for="<%= composer_id %>-label-search" class="form-label">Etiquetas do plano</label>
           <input id="<%= composer_id %>-label-search" type="search" class="form-control form-control-sm"
-                 placeholder="Buscar etiqueta..." autocomplete="off" data-new-task-target="labelSearch"
-                 data-action="input->new-task#filterLabels keydown.enter->new-task#preventSearchSubmit">
+                 placeholder="<%= can_create_label ? 'Buscar ou criar etiqueta...' : 'Buscar etiqueta...' %>"
+                 autocomplete="off" data-new-task-target="labelSearch"
+                 data-action="input->new-task#filterLabels keydown.enter->new-task#createLabel:prevent">
+          <% if can_create_label %>
+            <button type="button" class="btn btn-sm btn-outline-primary mt-2 flex-shrink-0"
+                    data-new-task-target="createLabelButton" data-action="new-task#createLabel" hidden>
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> Criar etiqueta
+            </button>
+            <p class="task-composer__error" data-new-task-target="labelError" role="alert" hidden>
+              Não foi possível criar a etiqueta. Tente novamente.
+            </p>
+            <template data-new-task-target="labelTemplate">
+              <%= render "tasks/composer_label", label: nil %>
+            </template>
+          <% end %>
           <%= hidden_field_tag "task[label_ids][]", "", id: nil %>
-          <div class="task-composer__people" role="group" aria-label="Etiquetas">
-            <% action_plan.labels.sort_by { |label| label.name.downcase }.each do |label| %>
-              <label class="task-composer__person" data-new-task-target="labelOption" data-name="<%= label.name %>">
-                <input type="checkbox" name="task[label_ids][]" value="<%= label.id %>" data-new-task-target="badge">
-                <span class="task-composer__label action-plan-color-badge" style="--task-label-color: <%= label.color %>"><%= label.name %></span>
-              </label>
-            <% end %>
+          <div class="task-composer__people" role="group" aria-label="Etiquetas" data-new-task-target="labelOptions">
+            <%= render partial: "tasks/composer_label", collection: action_plan.labels.sort_by { |label| label.name.downcase }, as: :label %>
           </div>
           <p class="task-composer__hint" data-new-task-target="noLabels" role="status" hidden>
-            <%= action_plan.labels.empty? ? "Este plano ainda não tem etiquetas. Adicione-as nos detalhes de uma tarefa." : "Nenhuma etiqueta encontrada." %>
+            <%= can_create_label ? "Digite o nome para criar a primeira etiqueta." : "Nenhuma etiqueta encontrada." %>
           </p>
           <div class="task-composer__people-footer">
             <span data-new-task-target="labelCount" aria-live="polite">Nenhuma selecionada</span>

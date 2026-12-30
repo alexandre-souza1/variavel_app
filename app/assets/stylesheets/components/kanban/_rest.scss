@@ -991,7 +991,7 @@ main.app-main:has(.action-plan-show) {
 .action-plan-kanban-card__header {
   background: rgba(var(--bs-primary-rgb), .1);
   border-bottom: 1px solid rgba(var(--bs-primary-rgb), .18);
-  min-height: 46px;
+  min-height: 4.25rem;
   padding: 0.85rem 1rem;
 }
 
@@ -1554,14 +1554,6 @@ main.app-main:has(.action-plan-show) {
   text-shadow: none;
 }
 
-.action-plan-mobile-empty {
-  background: var(--bs-body-bg);
-  border: 1px dashed var(--bs-border-color);
-  border-radius: 10px;
-  padding: 1rem;
-  text-align: center;
-}
-
 .action-plan-list-empty {
   background: var(--bs-body-bg);
   border: 1px dashed var(--bs-border-color);
@@ -1569,6 +1561,10 @@ main.app-main:has(.action-plan-show) {
   color: var(--bs-secondary-color);
   padding: 1rem;
   text-align: center;
+}
+
+.action-plan-list-empty:not(.d-none) ~ .action-plan-list-table {
+  display: none !important;
 }
 
 @media (min-width: 768px) {
@@ -2020,7 +2016,7 @@ main.app-main:has(.action-plan-show) {
   border-color: var(--app-dark-border);
 }
 
-[data-bs-theme="dark"] .action-plan-mobile-empty {
+[data-bs-theme="dark"] .action-plan-list-empty {
   background: var(--app-dark-surface);
   border-color: var(--app-dark-border);
 }

@@ -90,6 +90,22 @@
 .plan-gerot-bucket-field { padding: .85rem; border-radius: 8px; background: rgba(var(--bs-primary-rgb), .05); }
 .plan-gerot-model-icon { font-size: 1.5rem; }
 
+.routine-template-form {
+  max-width: 54rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+
+  .plan-gerot-context {
+    gap: .5rem;
+    background: var(--gerot-subtle);
+  }
+
+  .form-check-input:checked {
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+  }
+}
+
 .plan-gerot-task-settings {
   legend { float: none; width: auto; font-size: 1.1rem; font-weight: 600; margin-bottom: .75rem; }
   > p { color: var(--bs-secondary-color); font-size: .9rem; }

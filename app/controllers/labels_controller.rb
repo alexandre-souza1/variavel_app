@@ -3,16 +3,24 @@ class LabelsController < ApplicationController
   before_action :set_editable_action_plan, only: :destroy
 
   def create
-    @label = Label.new(label_params)
-
-    unless editable_action_plans.exists?(label_params[:action_plan_id])
+    attributes = label_params
+    plan = editable_action_plans.find_by(id: attributes.delete(:action_plan_id))
+    unless plan
       return render json: { errors: ["Action plan inválido"] }, status: :unprocessable_entity
     end
 
-    if @label.save
-      render json: @label
+    label = plan.with_lock do
+      if params[:reuse_existing] == true
+        attributes[:name] = attributes[:name].to_s.strip
+        existing = plan.labels.find_by("LOWER(name) = LOWER(?)", attributes[:name])
+      end
+      existing || plan.labels.create(attributes)
+    end
+
+    if label.persisted?
+      render json: label
     else
-      render json: { errors: @label.errors.full_messages }, status: :unprocessable_entity
+      render json: { errors: label.errors.full_messages }, status: :unprocessable_entity
     end
   end
 

@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { createTaskLabel } from "task_labels"
 
 export default class extends Controller {
   static values = {
@@ -48,33 +49,11 @@ export default class extends Controller {
       },
 
       create: (input, callback) => {
-        fetch("/labels", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content
-          },
-          body: JSON.stringify({
-            label: {
-              name: input,
-              color: this.randomColor(),
-              action_plan_id: this.actionPlanIdValue
-            }
-          })
-        })
-          .then(response => response.json())
-          .then(data => {
-            if (data.errors) {
-              alert(data.errors.join(", "))
-              callback()
-              return
-            }
-
-            callback({
-              value: data.id,
-              text: data.name,
-              color: data.color
-            })
+        createTaskLabel(this.actionPlanIdValue, input)
+          .then(label => callback({ value: label.id, text: label.name, color: label.color }))
+          .catch(error => {
+            alert(error.message)
+            callback()
           })
       }
     })
@@ -82,11 +61,6 @@ export default class extends Controller {
   }
 
   disconnect() { this.tom?.destroy() }
-
-  randomColor() {
-    const colors = ["#ef4444", "#22c55e", "#3b82f6", "#eab308", "#a855f7"]
-    return colors[Math.floor(Math.random() * colors.length)]
-  }
 
   badgeColor(color) {
     return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color || "") ? color : "#6b7280"

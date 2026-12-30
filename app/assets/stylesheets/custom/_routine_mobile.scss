@@ -123,13 +123,6 @@
     .form-row input[type="submit"] { width: 100%; }
   }
 
-  .routine-template-form-page {
-    > h2 { display: none; } // The form already has its own title.
-    > .container { padding: 0 !important; }
-    form.card { padding: 1rem !important; }
-    .btn-lg { padding: .65rem .85rem; font-size: .9rem; }
-  }
-
   .routine-generator-page {
     .card-body { padding: .85rem; }
     #indicatorAccordion .accordion-body { padding: .5rem !important; }

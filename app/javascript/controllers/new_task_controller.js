@@ -1,7 +1,14 @@
 import { Controller } from "@hotwired/stimulus"
+import { createTaskLabel } from "task_labels"
 
 export default class extends Controller {
-  static targets = ["wrapper", "button", "buttonLabel", "title", "form", "tool", "panel", "date", "calendarMonth", "calendarDays", "assignee", "userOption", "userSearch", "userCount", "noUsers", "badge", "labelOption", "labelSearch", "labelCount", "noLabels", "recurrence", "reminder", "reminderButton", "hint", "error", "submit"]
+  static values = { planId: Number }
+  static targets = [
+    "wrapper", "button", "buttonLabel", "title", "form", "tool", "panel", "date", "calendarMonth", "calendarDays",
+    "assignee", "userOption", "userSearch", "userCount", "noUsers", "badge", "labelOption", "labelSearch",
+    "labelCount", "noLabels", "labelOptions", "labelTemplate", "createLabelButton", "labelError",
+    "recurrence", "reminder", "reminderButton", "hint", "error", "submit"
+  ]
 
   connect() {
     this.open = false
@@ -145,8 +152,59 @@ export default class extends Controller {
     const normalize = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR")
     const query = normalize(this.labelSearchTarget.value.trim())
     this.labelOptionTargets.forEach(option => { option.hidden = !normalize(option.dataset.name).includes(query) })
-    this.noLabelsTarget.hidden = this.labelOptionTargets.some(option => !option.hidden)
+    const exactMatch = this.labelOptionTargets.some(option => normalize(option.dataset.name.trim()) === query)
+    const canCreate = this.hasCreateLabelButtonTarget && query.length > 0 && !exactMatch
+    if (this.hasCreateLabelButtonTarget) {
+      this.createLabelButtonTarget.hidden = !canCreate
+      this.labelErrorTarget.hidden = true
+    }
+    this.noLabelsTarget.hidden = canCreate || this.labelOptionTargets.some(option => !option.hidden)
     this.positionPopover()
+  }
+
+  async createLabel(event) {
+    if (!this.hasCreateLabelButtonTarget || this.createLabelButtonTarget.hidden ||
+        this.createLabelButtonTarget.disabled || this.saving || event.isComposing) return
+
+    const search = this.labelSearchTarget
+    const button = this.createLabelButtonTarget
+    button.disabled = true
+    search.readOnly = true
+    this.submitTarget.disabled = true
+    this.labelErrorTarget.hidden = true
+    try {
+      const label = await createTaskLabel(this.planIdValue, search.value)
+      if (!this.element.isConnected) return
+      const input = this.badgeTargets.find(input => input.value === String(label.id))
+      input.checked = true
+      search.value = ""
+      this.filterLabels()
+      this.update()
+      this.labelOptionsTarget.scrollTop = 0
+      if (!this.open) this.setOpen(false)
+    } catch {
+      this.labelErrorTarget.hidden = false
+      this.positionPopover()
+    } finally {
+      button.disabled = false
+      search.readOnly = false
+      this.submitTarget.disabled = false
+      if (search.closest(":popover-open")) search.focus({ preventScroll: true })
+    }
+  }
+
+  addLabel({ detail: label }) {
+    if (!this.hasLabelTemplateTarget || this.planIdValue !== label.action_plan_id) return
+    if (this.badgeTargets.some(input => input.value === String(label.id))) return
+
+    const option = this.labelTemplateTarget.content.firstElementChild.cloneNode(true)
+    option.dataset.name = label.name
+    option.querySelector("input").value = label.id
+    const badge = option.querySelector("span")
+    badge.textContent = label.name
+    badge.style.setProperty("--task-label-color", label.color)
+    this.labelOptionsTarget.prepend(option)
+    this.filterLabels()
   }
 
   closeLabels() {
@@ -255,7 +313,7 @@ export default class extends Controller {
   }
 
   cancel() {
-    if (this.saving) return
+    if (this.saving || (this.hasCreateLabelButtonTarget && this.createLabelButtonTarget.disabled)) return
     this.formTarget.reset()
     this.dateTarget.value = ""
     this.filterUsers()

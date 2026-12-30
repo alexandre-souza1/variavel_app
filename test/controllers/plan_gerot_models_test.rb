@@ -18,6 +18,9 @@ class PlanGerotModelsTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_action_plan_gerot_template_path(@plan)
     get new_action_plan_gerot_template_path(@plan)
     assert_response :success
+    assert_select ".routine-template-form-page h1, .routine-template-form-page h2", count: 1, text: "Novo modelo de GEROT"
+    assert_select "input[type=submit][value=?]", "Criar modelo"
+    assert_select ".routine-template-form-page a[href=?]", action_plan_path(@plan, view: "gerots"), text: "Cancelar"
     assert_select "input[name='routine_template[sector]']", count: 0
     assert_difference("RoutineTemplate.count", 1) do
       post action_plan_gerot_template_path(@plan), params: { routine_template: { name: "Modelo do plano", sector: "hr" } }
@@ -26,6 +29,10 @@ class PlanGerotModelsTest < ActionDispatch::IntegrationTest
     assert_equal @plan.sector, model.sector
     assert_equal @plan.buckets.pluck(:id).sort, model.routine_categories.pluck(:bucket_id).sort
     assert_equal @plan.buckets.pluck(:name), model.routine_categories.pluck(:name)
+    get edit_action_plan_gerot_template_path(@plan)
+    assert_response :success
+    assert_select ".routine-template-form-page h1, .routine-template-form-page h2", count: 1, text: "Editar modelo de GEROT"
+    assert_select "input[type=submit][value=?]", "Salvar alterações"
     assert_no_difference("RoutineTemplate.count") do
       post action_plan_gerot_template_path(@plan), params: { routine_template: { name: "Segundo modelo" } }
     end
@@ -33,6 +40,19 @@ class PlanGerotModelsTest < ActionDispatch::IntegrationTest
     duplicate = RoutineTemplate.new(name: "Modelo duplicado", action_plan: @plan, sector: @plan.sector)
     assert_not duplicate.valid?
     assert duplicate.errors[:action_plan_id].any?
+  end
+
+  test "a duplicate model name shows a Portuguese error and keeps the plan form" do
+    assert_no_difference("RoutineTemplate.count") do
+      post action_plan_gerot_template_path(@plan), params: { routine_template: { name: @source.name } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".routine-template-form-page [role=alert] li", text: "Nome já está em uso. Escolha outro nome para o modelo."
+    assert_select "form[action=?]", action_plan_gerot_template_path(@plan) do
+      assert_select "input[name='routine_template[name]'][value=?]", @source.name
+      assert_select "input[type=submit][value=?]", "Criar modelo"
+    end
   end
 
   test "new buckets renames sorting and empty bucket deletion update model categories" do
