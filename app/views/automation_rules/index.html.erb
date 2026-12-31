@@ -38,6 +38,7 @@
           <p><%= rule.description.presence || "#{automation_source_label(rule)} → #{automation_action_label(rule)}" %></p>
           <div class="automation-flow"><span><i class="bi <%= Automations::Catalog::SOURCES.dig(rule.source_key, :icon) %>"></i> <%= automation_source_label(rule) %></span><i class="bi bi-arrow-right"></i><span><%= automation_action_label(rule) %></span></div>
           <small><%= automation_schedule_text(rule) %></small>
+          <% if (replica_plan = @replica_plans[rule.replicated_for_plan_id]) %><small>Replicada para <%= replica_plan.name %></small><% end %>
           <% if current_user.admin? %><small>Responsável: <%= rule.user.name.presence || rule.user.email %></small><% end %>
           <div class="automation-actions"><%= link_to "Ver regra e prévia", rule, class: "btn-outline" %></div>
         </article>

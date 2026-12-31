@@ -33,11 +33,18 @@
 
   <div class="plan-gerots__list-heading" id="plan-gerots-list">
     <h3>Acompanhamentos</h3>
-    <% if @gerot_template %>
-      <%= link_to action_plan_gerot_template_path(@action_plan), class: "plan-gerots__model-link" do %>
-        <i class="bi bi-sliders" aria-hidden="true"></i><span>Modelo do plano</span>
+    <div class="d-flex flex-wrap gap-2">
+      <% if @can_manage_gerots && !@action_plan.archived? && current_user.active? && !current_user.mechanical? %>
+        <%= link_to replicate_automation_rules_path(destination_id: @action_plan.id), class: "plan-gerots__model-link" do %>
+          <i class="bi bi-copy" aria-hidden="true"></i><span>Replicar automações</span>
+        <% end %>
       <% end %>
-    <% end %>
+      <% if @gerot_template %>
+        <%= link_to action_plan_gerot_template_path(@action_plan), class: "plan-gerots__model-link" do %>
+          <i class="bi bi-sliders" aria-hidden="true"></i><span>Modelo do plano</span>
+        <% end %>
+      <% end %>
+    </div>
   </div>
 
   <% if @plan_gerots.any? %>

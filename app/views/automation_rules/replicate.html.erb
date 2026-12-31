@@ -1,0 +1,77 @@
+<div class="dashboard-page automations-page">
+  <%= render "header", title: "Replicar automações", subtitle: "Copie as regras do período anterior para o novo plano." %>
+
+  <% if @replication_error %>
+    <div class="alert alert-danger" role="alert"><%= @replication_error %></div>
+  <% end %>
+
+  <% if @destination_plans.empty? %>
+    <div class="app-panel">
+      <p class="mb-0">Crie um plano de ação ou restaure um plano arquivado para receber as automações.</p>
+    </div>
+  <% else %>
+    <% origins = [
+      ["Planos de ação", @source_plans.map { |plan| [plan.archived? ? "#{plan.name} (arquivado)" : plan.name, "plan:#{plan.id}"] }],
+      ["Modelos de GEROT independentes", @source_templates.map { |template| [template.name, "template:#{template.id}"] }]
+    ].reject { |_, options| options.empty? } %>
+    <%= form_with url: replicate_automation_rules_path, method: :get, class: "app-panel mb-3", data: { turbo: false } do %>
+      <div class="automation-fields">
+        <div class="automation-field">
+          <%= label_tag :origin, "Plano ou modelo de GEROT anterior" %>
+          <%= select_tag :origin, grouped_options_for_select(origins, @origin), include_blank: "Escolha a origem das regras", required: true %>
+        </div>
+        <div class="automation-field">
+          <%= label_tag :destination_id, "Novo plano de ação" %>
+          <%= select_tag :destination_id, options_from_collection_for_select(@destination_plans, :id, :name, @destination&.id),
+                include_blank: "Escolha o plano de destino", required: true %>
+        </div>
+      </div>
+      <div class="automation-actions mb-0">
+        <%= submit_tag "Ver automações", name: nil, class: "btn-outline" %>
+      </div>
+    <% end %>
+
+    <% if @replicas&.empty? %>
+      <div class="app-panel">
+        <p class="mb-0">Nenhuma automação que você pode replicar está vinculada à origem escolhida.</p>
+      </div>
+    <% elsif @replicas %>
+      <%= form_with url: create_replicas_automation_rules_path, class: "app-panel" do %>
+        <%= hidden_field_tag :origin, @origin, id: nil %>
+        <%= hidden_field_tag :destination_id, @destination.id, id: nil %>
+        <h2>Regras para <%= @destination.name %></h2>
+        <p>Os filtros do Financeiro e os agendamentos são copiados. As novas regras ficam pausadas até você ativá-las.</p>
+        <div class="list-group list-group-flush">
+          <% @replicas.each do |entry| %>
+            <div class="list-group-item px-0">
+              <label class="automation-checkbox mt-0">
+                <%= check_box_tag "rule_ids[]", entry.rule.id,
+                      entry.available? && (@selected_rule_ids.nil? || @selected_rule_ids.include?(entry.rule.id.to_s)),
+                      id: "replicate_rule_#{entry.rule.id}", class: "form-check-input", disabled: !entry.available? %>
+                <span>
+                  <strong><%= entry.rule.name %></strong>
+                  <% if current_user.admin? %>
+                    <small class="d-block">Responsável: <%= entry.rule.user.name.presence || entry.rule.user.email %></small>
+                  <% end %>
+                  <% entry.changes.to_a.each do |change| %>
+                    <small class="d-block"><%= change %></small>
+                  <% end %>
+                  <% if entry.already_copied %>
+                    <small class="d-block">Já replicada para este plano.</small>
+                  <% elsif entry.error %>
+                    <small class="d-block text-danger"><%= entry.error %></small>
+                  <% end %>
+                </span>
+              </label>
+            </div>
+          <% end %>
+        </div>
+        <div class="automation-actions mb-0">
+          <%= submit_tag "Replicar selecionadas", name: nil, class: "btn-primary-solid",
+                disabled: @replicas.none?(&:available?), data: { turbo_submits_with: "Replicando…" } %>
+          <%= link_to "Cancelar", automation_rules_path, class: "btn-outline" %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

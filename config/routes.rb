@@ -12,6 +12,8 @@ Rails.application.routes.draw do
     end
   end
   resources :automation_rules, path: "automacoes", except: :destroy do
+    get :replicate, on: :collection, path: "replicar"
+    post :create_replicas, on: :collection, path: "replicar"
     post :execute, on: :member, path: "executar"
     patch :toggle, on: :member, path: "ativacao"
   end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_30_130000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_31_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_stat_statements"
   enable_extension "plpgsql"
@@ -187,8 +187,12 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_30_130000) do
     t.datetime "next_run_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "replicated_from_rule_id"
+    t.bigint "replicated_for_plan_id"
     t.index "((action_config ->> 'routine_template_id'::text)), ((action_config ->> 'routine_indicator_id'::text))", name: "idx_enabled_automation_indicator", unique: true, where: "((enabled = true) AND ((action_key)::text = 'update_indicator'::text))"
     t.index ["next_run_at"], name: "index_automation_rules_on_next_run_at", where: "(enabled = true)"
+    t.index ["replicated_for_plan_id", "replicated_from_rule_id"], name: "idx_automation_replicas_on_plan_and_source", unique: true
+    t.index ["replicated_from_rule_id"], name: "index_automation_rules_on_replicated_from_rule_id"
     t.index ["user_id"], name: "index_automation_rules_on_user_id"
   end
 
@@ -1530,6 +1534,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_30_130000) do
   add_foreign_key "ai_conversations", "users"
   add_foreign_key "ai_messages", "ai_conversations"
   add_foreign_key "ajudantes", "employees"
+  add_foreign_key "automation_rules", "action_plans", column: "replicated_for_plan_id", on_delete: :nullify
+  add_foreign_key "automation_rules", "automation_rules", column: "replicated_from_rule_id", on_delete: :nullify
   add_foreign_key "automation_rules", "users"
   add_foreign_key "automation_runs", "automation_rules"
   add_foreign_key "automation_runs", "users", column: "actor_id", on_delete: :nullify
